@@ -159,12 +159,6 @@ export const SETTINGS_SCHEMA = {
   "providers.checking.waitForQuotaReset": bool(true),
   "providers.pricing.source": choice(["auto", "bundled", "runtime"], "auto"),
   "providers.pricing.autoRefreshDays": { ...whole(1), default: 7 },
-  "system.exportFile": bool(false),
-  /** "" = `$XDG_CACHE_HOME/opencode/quota-export.json`. */
-  "system.exportPath": { kind: "path", allowEmpty: true, default: "", fileOnly: true },
-  "system.telemetry": bool(false),
-  /** The 4.x and 5.x /tokens_* commands, each `/quota_usage` on its range. */
-  "system.oldCommands": bool(true),
 } as const satisfies Record<string, SettingRule>;
 
 type KindValue<CustomProvider> = {

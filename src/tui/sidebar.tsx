@@ -1,15 +1,19 @@
 /** @jsxImportSource @opentui/solid */
 /**
- * The Quota panel in the session sidebar (§4.1) and its collapsed form (§4.2). Click the
- * title to collapse or expand it; OpenCode's plugin storage remembers the choice. The lines
- * come from `view/text.ts`; this file only colors them, and marks the line the quota window's
- * Settings tabs have selected.
+ * The Quota panel in the session sidebar: the fork's minimal lines from
+ * `view/minimal-sidebar.ts`, each segment in its color. Clicking "Quota" forces a refresh.
  */
-import type { BoxRenderable } from "@opentui/core";
+
+import type { BoxRenderable, CliRenderer } from "@opentui/core";
 import type { JSX } from "@opentui/solid";
-import { createMemo, createSignal, onCleanup, Show } from "solid-js";
+import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
+import {
+  hoverPopupLines,
+  MINIMAL_SIDEBAR_WIDTH,
+  minimalSidebarLines,
+} from "../view/minimal-sidebar.js";
 import type { Surface } from "../view/select.js";
-import { type ColorRole, type Line, type Segment, sidebarPanel } from "../view/text.js";
+import type { Line, Segment } from "../view/text.js";
 import type { QuotaClient } from "./client.js";
 import type { DisplaySettings } from "./display.js";
 import { roleColor, segmentColor, type Theme } from "./theme.js";
@@ -18,13 +22,23 @@ import { roleColor, segmentColor, type Theme } from "./theme.js";
 export type SurfaceEditing = {
   /** The provider or row id selected on the tab that edits `surface`; that surface marks it. */
   marked(surface: Surface): string | undefined;
-  /** The Sidebar tab shows the panel expanded, the Collapsed tab collapsed. */
+  /** The Sidebar tab shows the panel expanded. */
   panelOpen(): boolean | undefined;
   /** A sidebar panel is on screen until the returned function runs. */
   sidebarShown(): () => void;
   sidebarOnScreen(): boolean;
   /** The Settings tab of `surface` is open. */
   tabOpen(surface: Surface): boolean;
+};
+
+/** A row whose detail popup is open, with the anchor it was clicked at. */
+export type HoveredLine = { groupId: string; x: number; y: number; sidebarWidth: number };
+
+/** How the sidebar tells the app-level detail popup which row is open. */
+export type SurfaceHover = {
+  show(line: HoveredLine): void;
+  hide(): void;
+  line(): HoveredLine | undefined;
 };
 
 /** What every always-on surface reads. */
@@ -37,17 +51,11 @@ export type SurfaceHost = {
   display: () => DisplaySettings;
   quota: QuotaClient;
   editing: SurfaceEditing;
+  hover?: SurfaceHover;
 };
 
-/** Columns the panel uses until it knows its real width. */
-const DEFAULT_SIDEBAR_WIDTH = 36;
-
 /** The names of a marked line take the accent color; bars and numbers keep theirs. */
-const MARKED_ROLES: ReadonlySet<Segment["role"]> = new Set<ColorRole>([
-  "provider",
-  "label",
-  "statusName",
-]);
+const MARKED_ROLES: ReadonlySet<Segment["role"]> = new Set(["provider", "label", "statusName"]);
 
 /** One line of a surface, each segment in its color. A marked line has a soft background. */
 export function LineText(props: { line: Line; host: SurfaceHost; marked?: boolean }): JSX.Element {
@@ -78,50 +86,162 @@ export function LineText(props: { line: Line; host: SurfaceHost; marked?: boolea
   );
 }
 
-export function SidebarPanel(props: {
-  host: SurfaceHost;
-  sessionID: string;
-  open: () => boolean;
-  setOpen: (open: boolean) => void;
-}): JSX.Element {
+/**
+ * The detail popup lives in the app slot so the sidebar's scroll box cannot clip it. It reuses
+ * the expanded sidebar layout for one provider, with full bars and every window visible.
+ */
+export function QuotaHover(props: { host: SurfaceHost; renderer: CliRenderer }): JSX.Element {
+  const hover = () => props.host.hover?.line();
+  const width = 46;
+  const lines = createMemo(() => {
+    const current = hover();
+    const snapshot = props.host.quota.snapshot();
+    if (!current || !snapshot) return [];
+    return hoverPopupLines({
+      snapshot,
+      settings: props.host.display(),
+      groupId: current.groupId,
+      nowMs: Date.now(),
+      width: width - 4,
+    });
+  });
+  const height = () => lines().length + 4;
+  const close = () => props.host.hover?.hide();
+  const popupDisplay = (): DisplaySettings => {
+    const current = props.host.display();
+    return { ...current, colors: { ...current.colors, empty: "#6c7086" } };
+  };
+  const popupHost = { ...props.host, display: popupDisplay };
+  const x = () => hover()?.x ?? 1;
+  const y = () => hover()?.y ?? 1;
+  const screenWidth = () => props.renderer.width || 80;
+  const screenHeight = () => props.renderer.height || 24;
+  const left = (): number | undefined => {
+    const sidebar = hover()?.sidebarWidth ?? 0;
+    if (sidebar > 0) {
+      // The sidebar is right-aligned: sit immediately left of it, never under the pointer.
+      const beside = screenWidth() - sidebar - width - 1;
+      if (beside >= 1) return beside;
+    }
+    const cursor = x() - width - 1;
+    if (cursor >= 1) return cursor;
+    const right = x() + 2;
+    // If neither side fits without covering the pointer, stay hidden instead of blinking.
+    return right + width <= screenWidth() - 1 ? right : undefined;
+  };
+  return (
+    <Show when={hover() && lines().length > 0 && left() !== undefined}>
+      <box
+        position="absolute"
+        zIndex={999}
+        left={0}
+        top={0}
+        width={screenWidth()}
+        height={screenHeight()}
+        onMouseUp={(event) => {
+          if (event.button === 0) close();
+        }}
+      />
+      <box
+        position="absolute"
+        zIndex={1_000}
+        width={width}
+        height={height()}
+        left={left()!}
+        top={Math.max(1, Math.min(y() - Math.floor(height() / 2), screenHeight() - height() - 1))}
+        border
+        borderStyle="rounded"
+        borderColor={props.host.theme().text.muted}
+        backgroundColor={props.host.theme().background.raised.high}
+        paddingLeft={1}
+        paddingRight={1}
+        paddingTop={1}
+        paddingBottom={1}
+      >
+        <For each={lines()}>{(line) => <LineText line={line} host={popupHost} />}</For>
+      </box>
+    </Show>
+  );
+}
+
+export function SidebarPanel(props: { host: SurfaceHost; sessionID: string }): JSX.Element {
   const host = props.host;
   const stop = host.quota.watch(props.sessionID);
   onCleanup(stop);
   onCleanup(host.editing.sidebarShown());
-  const open = () => host.editing.panelOpen() ?? props.open();
-  const [width, setWidth] = createSignal(DEFAULT_SIDEBAR_WIDTH);
   const [nowMs, setNowMs] = createSignal(Date.now());
+  const [refreshing, setRefreshing] = createSignal(false);
+  const [width, setWidth] = createSignal(MINIMAL_SIDEBAR_WIDTH);
   // Reset times count down between snapshots.
   const clock = setInterval(() => setNowMs(Date.now()), 60_000);
-  onCleanup(() => clearInterval(clock));
+  onCleanup(() => {
+    clearInterval(clock);
+    host.hover?.hide();
+  });
 
   const display = () => host.display();
   const snapshot = () => host.quota.snapshot(props.sessionID);
-  const panel = createMemo(() =>
-    sidebarPanel(snapshot(), display(), { nowMs: nowMs(), width: width(), open: open() }),
+  const lines = createMemo(() =>
+    minimalSidebarLines({
+      snapshot: snapshot(),
+      settings: display(),
+      nowMs: nowMs(),
+      activeProviderIds: snapshot()?.currentModelProviderIds,
+      width: width(),
+    }),
   );
-  const marked = () => host.editing.marked(open() ? "sidebar" : "collapsed");
+  const marked = () => host.editing.marked("sidebar");
+  const refresh = () => {
+    if (refreshing()) return;
+    setRefreshing(true);
+    void host.quota.refresh("manual", props.sessionID).finally(() => setRefreshing(false));
+  };
+  const toggleDetail = (line: Line, x: number, y: number, sidebarWidth: number) => {
+    if (line.id === "") return;
+    if (host.hover?.line()?.groupId === line.id) {
+      host.hover.hide();
+      return;
+    }
+    host.hover?.show({ groupId: line.id, x, y, sidebarWidth });
+  };
 
   return (
     <Show when={display().sidebar.show}>
       <box
         flexDirection="column"
+        width="100%"
         onSizeChange={function (this: BoxRenderable) {
           const measured = this.width;
-          if (measured > 0) queueMicrotask(() => setWidth(measured));
+          if (measured > 0 && measured !== width()) setWidth(measured);
         }}
       >
-        <text
-          fg={roleColor(host.theme(), display(), "title")}
-          wrapMode="none"
-          selectable={false}
-          onMouseDown={() => props.setOpen(!open())}
-        >
-          <b>{panel().title}</b>
-        </text>
+        <box flexDirection="row">
+          <text
+            fg={roleColor(host.theme(), display(), "title")}
+            onMouseUp={(event) => {
+              if (event.button === 0) refresh();
+            }}
+            selectable={false}
+          >
+            <b>Quota</b>
+          </text>
+          <Show when={refreshing()}>
+            <text fg={host.theme().text.feedback.info.base} selectable={false}>
+              {"  ↻ refreshing"}
+            </text>
+          </Show>
+        </box>
         <Show when={snapshot()} fallback={<text fg={host.theme().text.muted}>Loading quota…</text>}>
-          {panel().lines.map((line) => (
-            <LineText line={line} host={host} marked={line.id !== "" && line.id === marked()} />
+          {lines().map((line) => (
+            <box
+              width="100%"
+              onMouseUp={(event) => {
+                if (event.button !== 0) return;
+                toggleDetail(line, event.x, event.y, event.currentTarget?.width ?? 0);
+              }}
+            >
+              <LineText line={line} host={host} marked={line.id !== "" && line.id === marked()} />
+            </box>
           ))}
         </Show>
       </box>
