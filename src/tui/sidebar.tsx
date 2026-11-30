@@ -16,6 +16,7 @@ import type { Surface } from "../view/select.js";
 import type { Line, Segment } from "../view/text.js";
 import type { QuotaClient } from "./client.js";
 import type { DisplaySettings } from "./display.js";
+import { ShimmerText } from "./shimmer.js";
 import { roleColor, segmentColor, type Theme } from "./theme.js";
 
 /** What the quota window's Settings tabs tell the surfaces while you edit them. */
@@ -216,20 +217,14 @@ export function SidebarPanel(props: { host: SurfaceHost; sessionID: string }): J
         }}
       >
         <box flexDirection="row">
-          <text
-            fg={roleColor(host.theme(), display(), "title")}
-            onMouseUp={(event) => {
-              if (event.button === 0) refresh();
-            }}
-            selectable={false}
-          >
-            <b>Quota</b>
-          </text>
-          <Show when={refreshing()}>
-            <text fg={host.theme().text.feedback.info.base} selectable={false}>
-              {"  ↻ refreshing"}
-            </text>
-          </Show>
+          <ShimmerText
+            text="Quota"
+            active={refreshing() || !snapshot()}
+            color={roleColor(host.theme(), display(), "title")}
+            dim={host.theme().text.muted}
+            bold
+            onClick={refresh}
+          />
         </box>
         <Show when={snapshot()} fallback={<text fg={host.theme().text.muted}>Loading quota…</text>}>
           {lines().map((line) => (
