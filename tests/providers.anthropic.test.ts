@@ -7,7 +7,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { beforeEach, describe, expect, it } from "vite-plus/test";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import { rowsFromProviderResult } from "../src/core/rows.js";
 import { clearAnthropicDiagnosticsCacheForTests } from "../src/lib/anthropic.js";
@@ -207,25 +207,25 @@ describe("Claude Agent folder resolution", () => {
 
   it("preserves spaces in paths and resolves every string like OpenCode", async () => {
     const work = join(world.root, "work");
-    configureAgent({ configDir: [work, work + " ", " work", " ", ""] });
+    configureAgent({ configDir: [work, `${work} `, " work", " ", ""] });
     expect(await claudeAgentConfigDirs(world.root)).toEqual([
       work,
-      work + " ",
+      `${work} `,
       resolve(" work"),
       resolve(" "),
       resolve(""),
     ]);
   });
 
-  it.each([{ clear: null }, { clear: [] }])(
-    "includes the inherited environment folder for a model clear $clear",
-    async ({ clear }) => {
-      process.env.CLAUDE_CONFIG_DIR = join(world.root, "personal");
-      const work = join(world.root, "work");
-      configureAgent({ configDir: work }, { sonnet: { settings: { configDir: clear } } });
-      expect(await claudeAgentConfigDirs(world.root)).toEqual([work, undefined]);
-    },
-  );
+  it.each([
+    { clear: null },
+    { clear: [] },
+  ])("includes the inherited environment folder for a model clear $clear", async ({ clear }) => {
+    process.env.CLAUDE_CONFIG_DIR = join(world.root, "personal");
+    const work = join(world.root, "work");
+    configureAgent({ configDir: work }, { sonnet: { settings: { configDir: clear } } });
+    expect(await claudeAgentConfigDirs(world.root)).toEqual([work, undefined]);
+  });
 
   it("migrates legacy provider and model options and replaces the entire entry with native providers", async () => {
     const work = join(world.root, "work");
@@ -302,26 +302,26 @@ describe("anthropic provider with Claude Agent config folders", () => {
     },
   );
 
-  it.each(["claude-agent", "claude-code"])(
-    "discovers stored OAuth alongside %s when the CLI is signed out",
-    async (runtime) => {
-      world.storeLogins([claudeLogin("work")]);
-      world.writeConfigFile("opencode.json", JSON.stringify({ providers: { [runtime]: {} } }));
-      const listProviderIds = createCliProviderIdLoader({
-        directory: world.root,
-        anthropicBinaryPath: missingClaude(),
-      });
-      await expect(listProviderIds()).resolves.toEqual([runtime, "anthropic"]);
-      await expect(
-        anthropicProvider.isAvailable(
-          claudeContext({
-            listProviderIds,
-            config: { anthropicBinaryPath: missingClaude() },
-          }),
-        ),
-      ).resolves.toBe(true);
-    },
-  );
+  it.each([
+    "claude-agent",
+    "claude-code",
+  ])("discovers stored OAuth alongside %s when the CLI is signed out", async (runtime) => {
+    world.storeLogins([claudeLogin("work")]);
+    world.writeConfigFile("opencode.json", JSON.stringify({ providers: { [runtime]: {} } }));
+    const listProviderIds = createCliProviderIdLoader({
+      directory: world.root,
+      anthropicBinaryPath: missingClaude(),
+    });
+    await expect(listProviderIds()).resolves.toEqual([runtime, "anthropic"]);
+    await expect(
+      anthropicProvider.isAvailable(
+        claudeContext({
+          listProviderIds,
+          config: { anthropicBinaryPath: missingClaude() },
+        }),
+      ),
+    ).resolves.toBe(true);
+  });
 
   it.runIf(POSIX)(
     "keeps selected claude-code separate from configured claude-agent folders",
@@ -361,7 +361,7 @@ describe("anthropic provider with Claude Agent config folders", () => {
     "keeps long Unicode account labels unique through expansion, suffixes and row validation",
     async () => {
       const long = "🌐".repeat(81);
-      const dirs = [long, long + "a", long + "b", long + "/work", long + "/WORK"];
+      const dirs = [long, `${long}a`, `${long}b`, `${long}/work`, `${long}/WORK`];
       configureAgent({ configDir: dirs.map((name) => join(world.root, name)) });
       const result = await fetchRows(anthropicProvider, {
         currentProviderID: "claude-agent",
@@ -955,18 +955,15 @@ describe("anthropic provider", () => {
     [["claude-agent"], true, false],
     [["claude"], true, false],
     [["anthropic"], false, false],
-  ])(
-    "with provider ids %j and a stored login=%s is available=%s",
-    async (providerIds, hasLogin, expected) => {
-      world.storeLogins(hasLogin ? [claudeLogin("work")] : []);
-      const ctx = createProviderAvailabilityContext({
-        providerIds,
-        configOverrides: { anthropicBinaryPath: missingClaude() },
-      });
+  ])("with provider ids %j and a stored login=%s is available=%s", async (providerIds, hasLogin, expected) => {
+    world.storeLogins(hasLogin ? [claudeLogin("work")] : []);
+    const ctx = createProviderAvailabilityContext({
+      providerIds,
+      configOverrides: { anthropicBinaryPath: missingClaude() },
+    });
 
-      await expect(anthropicProvider.isAvailable(ctx)).resolves.toBe(expected);
-    },
-  );
+    await expect(anthropicProvider.isAvailable(ctx)).resolves.toBe(expected);
+  });
 
   it("is not available when provider lookup throws", async () => {
     world.storeLogins([claudeLogin("work")]);

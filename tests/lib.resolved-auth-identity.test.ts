@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { chmod, mkdir, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useOpencodeFolders } from "./helpers/opencode-folders.js";
 
@@ -231,8 +231,9 @@ describe("resolved-auth identity", () => {
   );
 
   it("fails closed when private owner-bound storage cannot be guaranteed", async () => {
-    const { isPosixIdentityStorageSupported } =
-      await import("../src/lib/resolved-auth-identity.js");
+    const { isPosixIdentityStorageSupported } = await import(
+      "../src/lib/resolved-auth-identity.js"
+    );
 
     expect(isPosixIdentityStorageSupported({ platform: "win32", hasOwnerIdentity: true })).toBe(
       false,
@@ -264,55 +265,55 @@ describe("resolved-auth identity", () => {
     }
   });
 
-  it.each([WINDOWS_USER, ADMINISTRATORS])(
-    "reuses a verified Windows key with owner %s across reloads and caches per state folder",
-    async (owner) => {
-      const execute = mockWindowsAcl(() => ({ ...SAFE_ACL, owner }));
-      const identity = await import("../src/lib/resolved-auth-identity.js");
-      expect(identity.isResolvedAuthIdentityKeyDurable()).toBe(false);
-      const first = await derive(identity);
-      expect(first).toMatch(RESOLVED_AUTH_IDENTITY_PATTERN);
-      expect(identity.isResolvedAuthIdentityKeyDurable()).toBe(true);
-      expect(await readFile(identity.getResolvedAuthIdentityKeyPath(), "utf8")).toMatch(
-        /^v1:[A-Za-z0-9_-]{43}\n$/u,
+  it.each([
+    WINDOWS_USER,
+    ADMINISTRATORS,
+  ])("reuses a verified Windows key with owner %s across reloads and caches per state folder", async (owner) => {
+    const execute = mockWindowsAcl(() => ({ ...SAFE_ACL, owner }));
+    const identity = await import("../src/lib/resolved-auth-identity.js");
+    expect(identity.isResolvedAuthIdentityKeyDurable()).toBe(false);
+    const first = await derive(identity);
+    expect(first).toMatch(RESOLVED_AUTH_IDENTITY_PATTERN);
+    expect(identity.isResolvedAuthIdentityKeyDurable()).toBe(true);
+    expect(await readFile(identity.getResolvedAuthIdentityKeyPath(), "utf8")).toMatch(
+      /^v1:[A-Za-z0-9_-]{43}\n$/u,
+    );
+    const calls = execute.mock.calls.length;
+    expect(calls).toBe(2);
+    for (const [, args, options] of execute.mock.calls) {
+      expect(args).toEqual([
+        "-NoLogo",
+        "-NoProfile",
+        "-NonInteractive",
+        "-InputFormat",
+        "None",
+        "-EncodedCommand",
+        expect.any(String),
+      ]);
+      const script = Buffer.from(args.at(-1), "base64").toString("utf16le");
+      expect(script).toContain("$stream.GetAccessControl()");
+      expect(script).toContain(
+        "[int]$ace.AceFlags -band [int][Security.AccessControl.AceFlags]::InheritOnly",
       );
-      const calls = execute.mock.calls.length;
-      expect(calls).toBe(2);
-      for (const [, args, options] of execute.mock.calls) {
-        expect(args).toEqual([
-          "-NoLogo",
-          "-NoProfile",
-          "-NonInteractive",
-          "-InputFormat",
-          "None",
-          "-EncodedCommand",
-          expect.any(String),
-        ]);
-        const script = Buffer.from(args.at(-1), "base64").toString("utf16le");
-        expect(script).toContain("$stream.GetAccessControl()");
+      for (const target of ["$parent.FullName", "$target", "$directory", "$path"]) {
         expect(script).toContain(
-          "[int]$ace.AceFlags -band [int][Security.AccessControl.AceFlags]::InheritOnly",
+          `[int][IO.File]::GetAttributes(${target}) -band [int][IO.FileAttributes]::ReparsePoint`,
         );
-        for (const target of ["$parent.FullName", "$target", "$directory", "$path"]) {
-          expect(script).toContain(
-            `[int][IO.File]::GetAttributes(${target}) -band [int][IO.FileAttributes]::ReparsePoint`,
-          );
-        }
-        expect(options).toMatchObject({ windowsHide: true, timeout: 15_000 });
       }
-      for (const { value } of execute.mock.results) expect(value.stdin.end).toHaveBeenCalledOnce();
-      expect(await derive(identity)).toBe(first);
-      expect(identity.isResolvedAuthIdentityKeyDurable()).toBe(true);
-      expect(execute).toHaveBeenCalledTimes(calls);
-      identity.__resetResolvedAuthIdentityForTests();
-      expect(await derive(identity)).toBe(first);
-      expect(identity.isResolvedAuthIdentityKeyDurable()).toBe(true);
-      expect(execute).toHaveBeenCalledTimes(calls + 1);
-      vi.stubEnv("XDG_STATE_HOME", join(TEST_RUNTIME_ROOT, "other"));
-      expect(identity.isResolvedAuthIdentityKeyDurable()).toBe(false);
-      expect(await derive(identity)).not.toBe(first);
-    },
-  );
+      expect(options).toMatchObject({ windowsHide: true, timeout: 15_000 });
+    }
+    for (const { value } of execute.mock.results) expect(value.stdin.end).toHaveBeenCalledOnce();
+    expect(await derive(identity)).toBe(first);
+    expect(identity.isResolvedAuthIdentityKeyDurable()).toBe(true);
+    expect(execute).toHaveBeenCalledTimes(calls);
+    identity.__resetResolvedAuthIdentityForTests();
+    expect(await derive(identity)).toBe(first);
+    expect(identity.isResolvedAuthIdentityKeyDurable()).toBe(true);
+    expect(execute).toHaveBeenCalledTimes(calls + 1);
+    vi.stubEnv("XDG_STATE_HOME", join(TEST_RUNTIME_ROOT, "other"));
+    expect(identity.isResolvedAuthIdentityKeyDurable()).toBe(false);
+    expect(await derive(identity)).not.toBe(first);
+  });
 
   it.each([
     ["directory", { owner: "S-1-5-21-1-2-3-1002" }],
@@ -323,27 +324,24 @@ describe("resolved-auth identity", () => {
     ["file", { protected: false }],
     ["directory", { reparse: true }],
     ["file", { reparse: true }],
-  ] as const)(
-    "rejects an unsafe Windows %s ACL %j without trusting the saved key",
-    async (kind, bad) => {
-      let unsafe = false;
-      const execute = mockWindowsAcl((target) =>
-        unsafe && target === kind ? { ...SAFE_ACL, ...bad } : SAFE_ACL,
-      );
-      const identity = await import("../src/lib/resolved-auth-identity.js");
-      const saved = await derive(identity);
-      expect(identity.isResolvedAuthIdentityKeyDurable()).toBe(true);
-      unsafe = true;
-      identity.__resetResolvedAuthIdentityForTests();
-      const fallback = await derive(identity);
-      expect(fallback).toMatch(RESOLVED_AUTH_IDENTITY_PATTERN);
-      expect(fallback).not.toBe(saved);
-      const calls = execute.mock.calls.length;
-      expect(identity.isResolvedAuthIdentityKeyDurable()).toBe(false);
-      expect(await derive(identity)).toBe(fallback);
-      expect(execute).toHaveBeenCalledTimes(calls);
-    },
-  );
+  ] as const)("rejects an unsafe Windows %s ACL %j without trusting the saved key", async (kind, bad) => {
+    let unsafe = false;
+    const execute = mockWindowsAcl((target) =>
+      unsafe && target === kind ? { ...SAFE_ACL, ...bad } : SAFE_ACL,
+    );
+    const identity = await import("../src/lib/resolved-auth-identity.js");
+    const saved = await derive(identity);
+    expect(identity.isResolvedAuthIdentityKeyDurable()).toBe(true);
+    unsafe = true;
+    identity.__resetResolvedAuthIdentityForTests();
+    const fallback = await derive(identity);
+    expect(fallback).toMatch(RESOLVED_AUTH_IDENTITY_PATTERN);
+    expect(fallback).not.toBe(saved);
+    const calls = execute.mock.calls.length;
+    expect(identity.isResolvedAuthIdentityKeyDurable()).toBe(false);
+    expect(await derive(identity)).toBe(fallback);
+    expect(execute).toHaveBeenCalledTimes(calls);
+  });
 
   it.each([
     ["DeleteSubdirectoriesAndFiles", 0x40],
@@ -353,21 +351,18 @@ describe("resolved-auth identity", () => {
     ["GenericAll", 0x10000000],
     ["Modify", 0x301bf],
     ["FullControl", 0x1f01ff],
-  ] as const)(
-    "falls back to memory for an untrusted ancestor grant of %s",
-    async (_, ancestorMask) => {
-      const execute = mockWindowsAcl(() => ({ ...SAFE_ACL, ancestorMask }));
-      const identity = await import("../src/lib/resolved-auth-identity.js");
-      const first = await derive(identity);
-      expect(first).toMatch(RESOLVED_AUTH_IDENTITY_PATTERN);
-      expect(identity.isResolvedAuthIdentityKeyDurable()).toBe(false);
-      expect(await derive(identity)).toBe(first);
-      expect(execute).toHaveBeenCalledTimes(1);
-      await expect(readFile(identity.getResolvedAuthIdentityKeyPath())).rejects.toMatchObject({
-        code: "ENOENT",
-      });
-    },
-  );
+  ] as const)("falls back to memory for an untrusted ancestor grant of %s", async (_, ancestorMask) => {
+    const execute = mockWindowsAcl(() => ({ ...SAFE_ACL, ancestorMask }));
+    const identity = await import("../src/lib/resolved-auth-identity.js");
+    const first = await derive(identity);
+    expect(first).toMatch(RESOLVED_AUTH_IDENTITY_PATTERN);
+    expect(identity.isResolvedAuthIdentityKeyDurable()).toBe(false);
+    expect(await derive(identity)).toBe(first);
+    expect(execute).toHaveBeenCalledTimes(1);
+    await expect(readFile(identity.getResolvedAuthIdentityKeyPath())).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+  });
 
   it("accepts Windows root grants for CreateFiles, CreateDirectories and ReadAndExecute", async () => {
     const execute = mockWindowsAcl(() => ({ ...SAFE_ACL, ancestorMask: 0x200a9 | 2 | 4 }));

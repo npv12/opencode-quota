@@ -131,7 +131,9 @@ export async function loadConfiguredUsagePrices(directory: string): Promise<Conf
       if (!isRecord(models)) continue;
       for (const [modelID, model] of Object.entries(models)) {
         const rates = parse(own(model, "cost"));
-        if (rates) (providers[providerID] ??= Object.create(null))[modelID] = rates;
+        if (!rates) continue;
+        providers[providerID] ??= Object.create(null);
+        providers[providerID][modelID] = rates;
       }
     }
   };

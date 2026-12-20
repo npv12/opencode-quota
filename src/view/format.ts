@@ -37,12 +37,12 @@ function sign(value: number): string {
 
 /** "$1,234.56", "$0.00", and "<$0.01" for an amount above 0 that would show as $0.00. */
 export function formatUsd(usd: number): string {
-  const prefix = sign(usd) + "$";
+  const prefix = `${sign(usd)}$`;
   if (!Number.isFinite(usd)) return prefix + (Number.isNaN(usd) ? "NaN" : "∞");
   const [integer, fraction] = decimalParts(usd);
   const cents = roundDigits(integer + fraction.padEnd(2, "0"), integer.length + 2);
   if (usd > 0 && cents === "000") return "<$0.01";
-  return prefix + groupDigits(cents.slice(0, -2)) + "." + cents.slice(-2);
+  return `${prefix + groupDigits(cents.slice(0, -2))}.${cents.slice(-2)}`;
 }
 
 /** Whole below 1,000, then always three significant digits: "950", "12.3K", "8.00M", "13.4B". */
@@ -55,7 +55,7 @@ export function formatTokens(count: number): string {
   const scale = Math.min(4, Math.floor((rounded.length - 1) / 3));
   const point = rounded.length - scale * 3;
   const integer = rounded.slice(0, point);
-  const fraction = point < 3 ? "." + rounded.slice(point, 3) : "";
+  const fraction = point < 3 ? `.${rounded.slice(point, 3)}` : "";
   return (point >= 5 ? groupDigits(integer) : integer) + fraction + ["", "K", "M", "B", "T"][scale];
 }
 

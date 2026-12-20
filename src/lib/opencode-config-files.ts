@@ -16,10 +16,8 @@ import { existsSync, realpathSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-
-import { type ParseError, parse } from "./jsonc.js";
-
 import { isRecord } from "./json-guards.js";
+import { type ParseError, parse } from "./jsonc.js";
 import { getOpencodeRuntimeDirs } from "./opencode-runtime-paths.js";
 
 export type ConfigFileFormat = "json" | "jsonc";

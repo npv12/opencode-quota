@@ -32,7 +32,7 @@ async function files(): Promise<Map<string, string>> {
       const entries = await readdir(dir, { withFileTypes: true });
       for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
         if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
-        const id = "ext-" + entry.name.slice(0, -5);
+        const id = `ext-${entry.name.slice(0, -5)}`;
         if (isExternalProviderId(id) && !found.has(id)) found.set(id, join(dir, entry.name));
         if (found.size === MAX_FILES) return found;
       }
@@ -46,7 +46,7 @@ async function files(): Promise<Map<string, string>> {
 export async function externalProviderId(name: string): Promise<string | undefined> {
   const ids = await files();
   if (ids.has(name)) return name;
-  const id = "ext-" + name;
+  const id = `ext-${name}`;
   return ids.has(id) ? id : undefined;
 }
 

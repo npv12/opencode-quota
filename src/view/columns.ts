@@ -36,6 +36,7 @@ export function fallbackGraphemes(text: string): { segment: string }[] {
     const last = groups[groups.length - 1];
     if (
       last &&
+      // biome-ignore lint/suspicious/noMisleadingCharacterClass: tests one code point at a time.
       (/[\p{Mark}\p{Emoji_Modifier}\u200D\u{E0020}-\u{E007F}]/u.test(char) ||
         last.segment.endsWith("\u200D") ||
         (char === "\n" && last.segment === "\r") ||

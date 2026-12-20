@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { loadProviderSource } from "../src/core/provider-source.js";
 import { createQuotaStore } from "../src/core/store.js";
@@ -433,46 +433,46 @@ describe("OpenCode Go subscription checks", () => {
     }
   });
 
-  it.each([false, true])(
-    "clears an empty login and keeps only failed rows stale (third success: %s)",
-    async (third) => {
-      const names = third ? ["Free", "Down", "Paid"] : ["Free", "Down"];
-      world.storeLogins(names.map((name) => keyLogin(name, "opencode-go", name, { label: name })));
-      let initial = true;
-      fakeHttp((_url, init) => {
-        if (initial) return USAGE_REPLY;
-        const auth = requestHeader(init, "Authorization");
-        if (auth === "Bearer Free") return notSubscribedReply();
-        if (auth === "Bearer Down") return new Response("unavailable", { status: 503 });
-        return {
-          usage: { ...USAGE_REPLY.usage, rolling: { ...USAGE_REPLY.usage.rolling, percent: 50 } },
-        };
-      });
-      const store = goStore();
-      try {
-        expect((await store.refresh({ reason: "manual" })).providers[0]?.rows).toHaveLength(
-          names.length * 3,
-        );
-        initial = false;
-        const provider = (await store.refresh({ reason: "manual" })).providers[0];
-        expect(provider?.error?.code).toBe("provider_error");
-        expect(
-          provider?.rows
-            .filter((row) => row.window === "five_hour")
-            .map((row) => [row.account, row.percentRemaining]),
-        ).toEqual(
-          third
-            ? [
-                ["Paid", 50],
-                ["Down", 87.5],
-              ]
-            : [["Down", 87.5]],
-        );
-      } finally {
-        await store.dispose();
-      }
-    },
-  );
+  it.each([
+    false,
+    true,
+  ])("clears an empty login and keeps only failed rows stale (third success: %s)", async (third) => {
+    const names = third ? ["Free", "Down", "Paid"] : ["Free", "Down"];
+    world.storeLogins(names.map((name) => keyLogin(name, "opencode-go", name, { label: name })));
+    let initial = true;
+    fakeHttp((_url, init) => {
+      if (initial) return USAGE_REPLY;
+      const auth = requestHeader(init, "Authorization");
+      if (auth === "Bearer Free") return notSubscribedReply();
+      if (auth === "Bearer Down") return new Response("unavailable", { status: 503 });
+      return {
+        usage: { ...USAGE_REPLY.usage, rolling: { ...USAGE_REPLY.usage.rolling, percent: 50 } },
+      };
+    });
+    const store = goStore();
+    try {
+      expect((await store.refresh({ reason: "manual" })).providers[0]?.rows).toHaveLength(
+        names.length * 3,
+      );
+      initial = false;
+      const provider = (await store.refresh({ reason: "manual" })).providers[0];
+      expect(provider?.error?.code).toBe("provider_error");
+      expect(
+        provider?.rows
+          .filter((row) => row.window === "five_hour")
+          .map((row) => [row.account, row.percentRemaining]),
+      ).toEqual(
+        third
+          ? [
+              ["Paid", 50],
+              ["Down", 87.5],
+            ]
+          : [["Down", 87.5]],
+      );
+    } finally {
+      await store.dispose();
+    }
+  });
 });
 
 describe("OpenCode Go with stored keys", () => {

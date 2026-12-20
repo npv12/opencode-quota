@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it, vi } from "vitest";
 import type {
   ProviderSnapshot,
   QuotaRow,
@@ -41,14 +41,14 @@ import {
   type StatusInput,
   sidebarLines,
   sidebarPanel,
-  statusLineInput,
-  toastInput,
   sidebarTitle,
   statusLayout,
+  statusLineInput,
   statusLineWidth,
   statusMarkers,
   type ToastInput,
   type ToastLayout,
+  toastInput,
   toastLines,
 } from "../src/view/text.js";
 import { providerSnapshot, quotaRow as row } from "./helpers/fake-answers.js";
@@ -202,12 +202,13 @@ describe("view format", () => {
     { kind: "fast", early: true, evenLeft: 95, left: 50, expected: undefined },
     { kind: "fast", early: true, evenLeft: 95, left: 0, expected: undefined },
     { kind: "fast", evenLeft: 90, left: 50, expected: "low" },
-  ] as const)(
-    "$kind with $left% left and $evenLeft% of the window to come is $expected",
-    ({ left, expected, ...pace }) => {
-      expect(paceLevel(pace, left)).toBe(expected);
-    },
-  );
+  ] as const)("$kind with $left% left and $evenLeft% of the window to come is $expected", ({
+    left,
+    expected,
+    ...pace
+  }) => {
+    expect(paceLevel(pace, left)).toBe(expected);
+  });
 
   it.each([
     {
@@ -589,12 +590,12 @@ describe("view text", () => {
     { percent: "remaining", title: "▼ Quota remaining" },
     { percent: "used", title: "▼ Quota used" },
     { percent: "bare", title: "▼ Quota" },
-  ] as const)(
-    "titles the expanded panel $title, so its rows show only the number",
-    ({ percent, title }) => {
-      expect(sidebarTitle({ ...DEFAULT_WORDS, percent })).toBe(title);
-    },
-  );
+  ] as const)("titles the expanded panel $title, so its rows show only the number", ({
+    percent,
+    title,
+  }) => {
+    expect(sidebarTitle({ ...DEFAULT_WORDS, percent })).toBe(title);
+  });
 
   it.each([
     { providers: [CLAUDE], expected: "▶ Quota (1 provider)" },
@@ -793,19 +794,22 @@ describe("view text", () => {
       });
     });
 
-    it.each(["blocks", "shades", "line", "squares", "dots"] as const)(
-      "draws the mark in a %s bar, which keeps its width",
-      (shape) => {
-        const [full] = barParts(shape, 100, 1);
-        const [, empty] = barParts(shape, 0, 1);
-        expect(barSegments(shape, 70, 20, 50, DEFAULT_WORDS)).toEqual([
-          { text: full.repeat(10), role: "bar", percent: 70 },
-          { text: "┃", role: "label" },
-          { text: full.repeat(3), role: "bar", percent: 70 },
-          { text: empty.repeat(6), role: "empty", percent: 70 },
-        ]);
-      },
-    );
+    it.each([
+      "blocks",
+      "shades",
+      "line",
+      "squares",
+      "dots",
+    ] as const)("draws the mark in a %s bar, which keeps its width", (shape) => {
+      const [full] = barParts(shape, 100, 1);
+      const [, empty] = barParts(shape, 0, 1);
+      expect(barSegments(shape, 70, 20, 50, DEFAULT_WORDS)).toEqual([
+        { text: full.repeat(10), role: "bar", percent: 70 },
+        { text: "┃", role: "label" },
+        { text: full.repeat(3), role: "bar", percent: 70 },
+        { text: empty.repeat(6), role: "empty", percent: 70 },
+      ]);
+    });
 
     it("fills the bar with the share the words show, and keeps the percent left for its colors", () => {
       const used = words({ percent: "used" });
@@ -980,16 +984,18 @@ describe("view text", () => {
     { room: 75, level: "bar", first: "Claude █░░░░ 12%", shown: 3 },
     { room: 70, level: "numbers", first: "Claude 12%", shown: 3 },
     { room: 40, level: "numbers", first: "Claude 12%", shown: 1 },
-  ])(
-    "fits the status line in $room columns at the $level level",
-    ({ room, level, first, shown }) => {
-      const layout = statusLayout(statusInput(), room, 0, "auto");
-      expect(layout.level).toBe(level);
-      expect(layout.shown.map(lineText)[0]).toBe(first);
-      // Every provider shows its least-left row; the rest wait behind "+N ›".
-      expect([layout.shown.length, layout.hiddenAfter]).toEqual([shown, 3 - shown]);
-    },
-  );
+  ])("fits the status line in $room columns at the $level level", ({
+    room,
+    level,
+    first,
+    shown,
+  }) => {
+    const layout = statusLayout(statusInput(), room, 0, "auto");
+    expect(layout.level).toBe(level);
+    expect(layout.shown.map(lineText)[0]).toBe(first);
+    // Every provider shows its least-left row; the rest wait behind "+N ›".
+    expect([layout.shown.length, layout.hiddenAfter]).toEqual([shown, 3 - shown]);
+  });
 
   it("keeps the +N marker when no provider fits in the room", () => {
     // Seven providers in two columns: too narrow for even a cut name next to "+7 ›".
@@ -1338,61 +1344,61 @@ describe("view text", () => {
 });
 
 describe("rounded quota bars", () => {
-  it.each(["rounded-blocks", "rounded-shades"] as const)(
-    "keeps %s caps inside the column budget and colors each cell by its share",
-    (shape) => {
-      const glyph = shape === "rounded-blocks" ? "█" : "▓";
-      for (const width of [0, 1, 2, 3, 5, 10, 20]) {
-        for (const remaining of [0, 30, 70, 100]) {
-          for (const percent of ["left", "used"] as const) {
-            const words = { ...DEFAULT_WORDS, percent };
-            const share = percent === "used" ? 100 - remaining : remaining;
-            const filled = Math.round((width * share) / 100);
-            const segments = barSegments(shape, remaining, width, undefined, words);
-            const cells = segments.flatMap(({ text, role, percent }) =>
-              [...text].map((char) => ({ char, role, percent })),
-            );
-            expect(columnsOf(lineText({ id: "", segments }))).toBe(width);
-            expect(cells).toEqual(
-              Array.from({ length: width }, (_, i) => ({
-                char:
-                  width >= 2 && i === 0
-                    ? "\uE0B6"
-                    : width >= 2 && i === width - 1
-                      ? "\uE0B4"
-                      : i < filled
-                        ? glyph
-                        : "░",
-                role: i < filled ? "bar" : "empty",
-                percent: remaining,
-              })),
-            );
-          }
-        }
-      }
-    },
-  );
-
-  it.each(["rounded-blocks", "rounded-shades"] as const)(
-    "turns the %s marker around with used and protects both caps",
-    (shape) => {
-      for (const width of [0, 1, 2, 3, 5, 10, 20]) {
+  it.each([
+    "rounded-blocks",
+    "rounded-shades",
+  ] as const)("keeps %s caps inside the column budget and colors each cell by its share", (shape) => {
+    const glyph = shape === "rounded-blocks" ? "█" : "▓";
+    for (const width of [0, 1, 2, 3, 5, 10, 20]) {
+      for (const remaining of [0, 30, 70, 100]) {
         for (const percent of ["left", "used"] as const) {
-          for (const even of [0, 30, 100]) {
-            const segments = barSegments(shape, 70, width, even, { ...DEFAULT_WORDS, percent });
-            const text = lineText({ id: "", segments });
-            expect(columnsOf(text)).toBe(width);
-            if (width < 3) expect(text).not.toContain("┃");
-            else {
-              const mark = Math.round(((percent === "used" ? 100 - even : even) * width) / 100);
-              expect(text.indexOf("┃")).toBe(Math.max(1, Math.min(width - 2, mark)));
-              expect(text).toMatch(/^\uE0B6[^┃]*┃[^┃]*\uE0B4$/u);
-            }
+          const words = { ...DEFAULT_WORDS, percent };
+          const share = percent === "used" ? 100 - remaining : remaining;
+          const filled = Math.round((width * share) / 100);
+          const segments = barSegments(shape, remaining, width, undefined, words);
+          const cells = segments.flatMap(({ text, role, percent }) =>
+            [...text].map((char) => ({ char, role, percent })),
+          );
+          expect(columnsOf(lineText({ id: "", segments }))).toBe(width);
+          expect(cells).toEqual(
+            Array.from({ length: width }, (_, i) => ({
+              char:
+                width >= 2 && i === 0
+                  ? "\uE0B6"
+                  : width >= 2 && i === width - 1
+                    ? "\uE0B4"
+                    : i < filled
+                      ? glyph
+                      : "░",
+              role: i < filled ? "bar" : "empty",
+              percent: remaining,
+            })),
+          );
+        }
+      }
+    }
+  });
+
+  it.each([
+    "rounded-blocks",
+    "rounded-shades",
+  ] as const)("turns the %s marker around with used and protects both caps", (shape) => {
+    for (const width of [0, 1, 2, 3, 5, 10, 20]) {
+      for (const percent of ["left", "used"] as const) {
+        for (const even of [0, 30, 100]) {
+          const segments = barSegments(shape, 70, width, even, { ...DEFAULT_WORDS, percent });
+          const text = lineText({ id: "", segments });
+          expect(columnsOf(text)).toBe(width);
+          if (width < 3) expect(text).not.toContain("┃");
+          else {
+            const mark = Math.round(((percent === "used" ? 100 - even : even) * width) / 100);
+            expect(text.indexOf("┃")).toBe(Math.max(1, Math.min(width - 2, mark)));
+            expect(text).toMatch(/^\uE0B6[^┃]*┃[^┃]*\uE0B4$/u);
           }
         }
       }
-    },
-  );
+    }
+  });
 });
 
 describe("expanded sidebar dividers", () => {

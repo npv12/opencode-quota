@@ -9,15 +9,15 @@ import {
   QUOTA_PROVIDER_REGISTRATION_SOURCE,
 } from "../lib/provider-registration.js";
 import { alibabaCodingPlanProvider, alibabaTokenPlanProvider } from "./alibaba.js";
-import { anthropicApiProvider } from "./anthropic-api.js";
 import { anthropicProvider } from "./anthropic.js";
+import { anthropicApiProvider } from "./anthropic-api.js";
 import { commandCodeProvider } from "./command-code.js";
 import { copilotProvider } from "./copilot.js";
 import { cursorProvider } from "./cursor.js";
 import { deepseekProvider } from "./deepseek.js";
 import { zaiProvider, zhipuProvider } from "./glm-coding-plan.js";
-import { googleAgyAcpProvider } from "./google-agy-acp.js";
 import { googleAgyProvider } from "./google-agy.js";
+import { googleAgyAcpProvider } from "./google-agy-acp.js";
 import { googleAiPlanProvider } from "./google-ai-plan.js";
 import { googleGeminiCliProvider } from "./google-gemini-cli.js";
 import { kimiCodePlanCnProvider, kimiCodePlanGlobalProvider } from "./kimi-code.js";

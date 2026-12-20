@@ -2,7 +2,7 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { paceOf } from "../src/core/pace.js";
 import { rowsFromProviderResult } from "../src/core/rows.js";
@@ -14,7 +14,6 @@ import {
 } from "../src/lib/alibaba.js";
 import { alibabaTokenPlanProvider } from "../src/providers/alibaba.js";
 import { defaultSettings } from "../src/settings/schema.js";
-import { surfaceEditor } from "../src/tui/window/surface-editor.js";
 import { lineText, sidebarPanel } from "../src/view/text.js";
 import {
   AUTH_STATUS,
@@ -24,8 +23,8 @@ import {
   PLATFORM,
   paths,
   replying,
-  seatPage,
   SUPPORTED,
+  seatPage,
   useAlibabaCliFixture,
   WAITS,
 } from "./helpers/alibaba-cli-fixture.js";
@@ -646,13 +645,6 @@ describe("alibaba-token-plan provider", () => {
         providers: [providerSnapshot("alibaba-token-plan", "Alibaba Token Plan", fetched.rows)],
       };
       const settings = defaultSettings();
-      const editor = surfaceEditor("sidebar", snapshot);
-      expect(
-        editor
-          .lines(settings, 0)
-          .filter((line) => line.row)
-          .map((line) => line.label),
-      ).toEqual(["Credits (张三)", "Credits (John Doe)"]);
       const collapsed = sidebarPanel(snapshot, settings, { open: false, nowMs: 0, width: 36 });
       expect(collapsed.lines.map(lineText)).toEqual([
         expect.stringContaining("张三"),

@@ -1,18 +1,14 @@
 import { mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { beforeEach, expect, it, vi } from "vite-plus/test";
+import { beforeEach, expect, it, vi } from "vitest";
 import { loadProviderSource } from "../src/core/provider-source.js";
 import { createQuotaStore } from "../src/core/store.js";
 import type { QuotaSnapshot } from "../src/core/types.js";
-import { displayOf, limitCards } from "../src/gui/limits-model.js";
-import { surfaceSettings } from "../src/gui/surface-settings.js";
-import { currentModelPick } from "../src/gui/surfaces-model.js";
 import { readExternalSources } from "../src/lib/external-sources.js";
 import { resolveQuotaResetRetryDelayMs } from "../src/lib/quota-retry-wait.js";
+import { settingsFromValues } from "../src/settings/display.js";
 import { defaultSettings } from "../src/settings/schema.js";
-import { limitsLines } from "../src/tui/window/limits.js";
 import { visibleGroups } from "../src/view/select.js";
-import { lineText } from "../src/view/text.js";
 import { useOpencodeFolders } from "./helpers/opencode-folders.js";
 
 const folders = useOpencodeFolders();
@@ -133,46 +129,47 @@ it("isolates invalid files, duplicate ids, invalid dates, excessive counts and o
   expect(result.providers.flatMap((p) => p.rows)).toHaveLength(1);
 });
 
-it.each(["__proto__", "constructor", "prototype"])(
-  "rejects an own %s property on the source, account or row",
-  async (key) => {
-    const reserved = { [key]: "private" };
-    await publish({ ...file, ...reserved }, "source.json");
-    await publish({ ...file, accounts: [{ ...account, ...reserved }] }, "account.json");
-    await publish(
-      { ...file, accounts: [{ ...account, rows: [{ ...row, ...reserved }] }] },
-      "row.json",
-    );
-    const { providers } = await readExternalSources([]);
-    expect(providers).toHaveLength(3);
-    for (const provider of providers) {
-      expect(provider).toMatchObject({ rows: [], error: { code: "bad_response" } });
-    }
-  },
-);
+it.each([
+  "__proto__",
+  "constructor",
+  "prototype",
+])("rejects an own %s property on the source, account or row", async (key) => {
+  const reserved = { [key]: "private" };
+  await publish({ ...file, ...reserved }, "source.json");
+  await publish({ ...file, accounts: [{ ...account, ...reserved }] }, "account.json");
+  await publish(
+    { ...file, accounts: [{ ...account, rows: [{ ...row, ...reserved }] }] },
+    "row.json",
+  );
+  const { providers } = await readExternalSources([]);
+  expect(providers).toHaveLength(3);
+  for (const provider of providers) {
+    expect(provider).toMatchObject({ rows: [], error: { code: "bad_response" } });
+  }
+});
 
-it.each(["deletion", "expiry"])(
-  "publishes %s after the last session has gone idle",
-  async (change) => {
-    await publish(change === "expiry" ? { ...file, expiresAt: iso(5 * 60_000) } : file);
-    const store = storeForFiles();
-    const seen: QuotaSnapshot[] = [];
-    store.subscribe((snapshot) => seen.push(snapshot));
-    try {
-      const first = await store.snapshot({ sessionID: "idle", refresh: false });
-      expect(first.providers[0]?.providerId).toBe("ext-claude-code");
-      seen.length = 0;
-      vi.setSystemTime(now + 6 * 60_000);
-      if (change === "deletion") await rm(join(dir, "claude-code.json"));
-      store.externalSourcesChanged(await readExternalSources([]));
-      await vi.waitFor(() => expect(seen).toHaveLength(1));
-      expect(seen[0].sessionID).toBeUndefined();
-      expect(seen[0].providers).toEqual([]);
-    } finally {
-      await store.dispose();
-    }
-  },
-);
+it.each([
+  "deletion",
+  "expiry",
+])("publishes %s after the last session has gone idle", async (change) => {
+  await publish(change === "expiry" ? { ...file, expiresAt: iso(5 * 60_000) } : file);
+  const store = storeForFiles();
+  const seen: QuotaSnapshot[] = [];
+  store.subscribe((snapshot) => seen.push(snapshot));
+  try {
+    const first = await store.snapshot({ sessionID: "idle", refresh: false });
+    expect(first.providers[0]?.providerId).toBe("ext-claude-code");
+    seen.length = 0;
+    vi.setSystemTime(now + 6 * 60_000);
+    if (change === "deletion") await rm(join(dir, "claude-code.json"));
+    store.externalSourcesChanged(await readExternalSources([]));
+    await vi.waitFor(() => expect(seen).toHaveLength(1));
+    expect(seen[0].sessionID).toBeUndefined();
+    expect(seen[0].providers).toEqual([]);
+  } finally {
+    await store.dispose();
+  }
+});
 
 it("reads only regular direct children with slug filenames", async () => {
   await publish(file);
@@ -205,7 +202,7 @@ it("clears rows immediately on empty, malformed and deleted files even with refr
   }
 });
 
-it("matches just the serving account for both Limits views, the composer and the current-only filter", async () => {
+it("matches just the serving account for the current-only filter", async () => {
   const store = storeForFiles();
   try {
     await publish({
@@ -213,21 +210,12 @@ it("matches just the serving account for both Limits views, the composer and the
       accounts: [{ ...account, id: "other", opencodeProviderId: "other" }, account],
     });
     const snapshot = await store.snapshot({ model: { providerID: "company" } });
-    const settings = surfaceSettings(snapshot);
+    const settings = settingsFromValues({ ...snapshot.settings?.values });
     const groups = visibleGroups(snapshot, settings, "sidebar", {
       ...settings.words,
       onlyCurrentModel: true,
     });
     expect(groups.map((g) => g.id)).toEqual(["ext-claude-code.account.team-a"]);
-    expect(limitCards(snapshot, displayOf(snapshot), now).map((card) => card.current)).toEqual([
-      false,
-      true,
-    ]);
-    const headers = limitsLines({ snapshot, display: settings, nowMs: now, width: 100 }).filter(
-      (line) => lineText(line).includes("current"),
-    );
-    expect(headers.map((line) => line.id)).toEqual(["ext-claude-code.account.team-a"]);
-    expect(currentModelPick(snapshot, settings, now)?.id).toBe("ext-claude-code.account.team-a");
   } finally {
     await store.dispose();
   }

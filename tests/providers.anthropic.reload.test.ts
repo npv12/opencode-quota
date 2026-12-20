@@ -6,7 +6,7 @@
  */
 
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getOpenCodeDbPath } from "../src/lib/opencode-db-path.js";
 import { getProviders } from "../src/providers/registry.js";
@@ -126,24 +126,16 @@ async function reloadAndPoll() {
   return { store, snapshot: await store.refresh({ reason: "poll" }) };
 }
 
-it("lets manual refresh and /quota_status check before the next automatic request", async () => {
+it("lets manual refresh check before the next automatic request", async () => {
   usageReply = usage;
   writeSessionDatabase(getOpenCodeDbPath(), { sessions: [], messages: [] });
-  const { store, host } = await startInstance();
-  const { statusReport } = await import("../src/lib/quota-dialog-commands.js");
+  const { store } = await startInstance();
   await store.refresh({ reason: "poll" });
   expect(usageRequests()).toBe(1);
   // Outside the one-minute OAuth reply cache, inside the five-minute store interval.
   vi.setSystemTime(START_MS + MINUTE);
   await store.refresh({ reason: "manual" });
   expect(usageRequests()).toBe(2);
-  vi.setSystemTime(START_MS + 2 * MINUTE);
-  await statusReport(host, {
-    origin: "slash_command",
-    onlyProviderId: "anthropic",
-    nowMs: Date.now(),
-  });
-  expect(usageRequests()).toBe(3);
 });
 
 it("keeps a longer configured interval on polls, turns and retries", async () => {

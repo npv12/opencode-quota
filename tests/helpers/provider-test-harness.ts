@@ -1,4 +1,4 @@
-import { vi } from "vite-plus/test";
+import { vi } from "vitest";
 
 import { createRuntimeProviderIdResolver } from "../../src/lib/runtime-provider-ids.js";
 import { NO_PROJECT_DIRECTORY } from "./opencode-folders.js";

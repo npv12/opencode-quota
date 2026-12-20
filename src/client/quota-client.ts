@@ -147,12 +147,8 @@ type FolderState = {
 export type QuotaClient = {
   /** The current folder's latest snapshot with what is known about `sessionID`; undefined before its first answer. */
   snapshot(sessionID?: string): QuotaSnapshot | undefined;
-  /** The Home notice line ("" when there is none). */
-  homeLine(): string;
   /** A surface shows `sessionID`: load its part now and on every poll until the returned stop. */
   watch(sessionID?: string): () => void;
-  /** Loads the Home notice line now and on every poll until the returned stop. */
-  watchHome(): () => void;
   /** Asks the server to refresh; answers the new snapshot, or undefined when the call failed. */
   refresh(reason: QuotaRpcRefreshReason, sessionID?: string): Promise<QuotaSnapshot | undefined>;
   /**
@@ -197,7 +193,7 @@ export function reportFailure(error: unknown): void {
 
 /**
  * @param onSnapshot called with every snapshot the client takes (from any call or event), so
- *   toasts can announce new reset notices.
+ *   the settings can follow the server's.
  * @param onFailure called when a `snapshot` or `refresh` call made since the last `start()`
  *   fails, so a GUI window can say why it shows nothing or an older snapshot. A call made
  *   through an earlier `host.client` (a server since restarted) reports nothing here.
@@ -210,12 +206,10 @@ export function createQuotaClient(
 ): QuotaClient {
   const [folders, setFolders] = createSignal<Record<string, FolderState>>({});
   const [sessions, setSessions] = createSignal<Record<string, SessionPart>>({});
-  const [homeLine, setHomeLine] = createSignal("");
   /** Sessions on screen, with how many surfaces show each. */
   const watched = new Map<string, number>();
-  /** Surfaces on screen without a session (the status line on Home). */
+  /** Surfaces on screen without a session. */
   let globalWatchers = 0;
-  let homeWatchers = 0;
   let running = false;
   /** Numbers every call; session token totals come only from a later call than the last one. */
   let calls = 0;
@@ -227,8 +221,6 @@ export function createQuotaClient(
   let mount = 0;
   /** Snapshot calls on their way, by session ("" for none), with their call numbers. */
   const loading = new Map<string, number>();
-  /** In-flight `notices` call number (0 when idle), keeping retries single-flight. */
-  let loadingHomeLine = 0;
   /**
    * Directories where a full `rpc.unavailable` retry burst already exhausted since mount or the
    * last successful call. Subsequent polls probe once until a call succeeds and re-arms the burst.
@@ -354,7 +346,7 @@ export function createQuotaClient(
   function apply(
     snapshot: QuotaSnapshot,
     directory: string,
-    session?: { id?: string; call: number; notices?: boolean; read?: SessionRead },
+    session?: { id?: string; call: number; read?: SessionRead },
   ): void {
     unavailableExhausted.delete(directory);
     forgetInactiveSessions();
@@ -416,19 +408,7 @@ export function createQuotaClient(
         },
       }));
     }
-    // Settings are shared; reset notices, like rows, belong only to sources this TUI uses.
-    const active = [...watched.keys()].some(
-      (id) => sessions()[id] && (sessions()[id].sourceScope ?? "") === scope,
-    );
-    const requested =
-      session?.notices && (!session.id || (sessions()[session.id]?.sourceScope ?? "") === scope);
-    onSnapshot(
-      requested ||
-        active ||
-        (globalWatchers > 0 && scope === (folders()[directory]?.defaultScope ?? ""))
-        ? snapshot
-        : { ...snapshot, resetNotices: [] },
-    );
+    onSnapshot(snapshot);
   }
 
   function subscribe(): void {
@@ -481,23 +461,6 @@ export function createQuotaClient(
       });
   }
 
-  function loadHomeLine(): void {
-    if (loadingHomeLine > 0) return;
-    const call = ++calls;
-    const at = mount;
-    const client = host.client;
-    loadingHomeLine = call;
-    void runWithUnavailableRetry(at, (options) => client.rpc(QuotaRpc).notices({}, options))
-      .then((outcome) => {
-        if (at !== mount) return;
-        if (outcome.status === "ok") setHomeLine(outcome.value.homeLine);
-        else if (outcome.status === "error") reportFailure(outcome.error);
-      })
-      .finally(() => {
-        if (loadingHomeLine === call) loadingHomeLine = 0;
-      });
-  }
-
   function snapshot(
     sessionID?: string,
     directory = hostLocation(host)?.directory ?? "",
@@ -532,12 +495,10 @@ export function createQuotaClient(
     forgetInactiveSessions();
     if (globalWatchers > 0) load();
     for (const sessionID of watched.keys()) load(sessionID);
-    if (homeWatchers > 0) loadHomeLine();
   }
 
   return {
     snapshot,
-    homeLine,
 
     watch(sessionID) {
       if (!sessionID) {
@@ -553,14 +514,6 @@ export function createQuotaClient(
         const count = (watched.get(sessionID) ?? 1) - 1;
         if (count > 0) watched.set(sessionID, count);
         else watched.delete(sessionID);
-      };
-    },
-
-    watchHome() {
-      homeWatchers += 1;
-      loadHomeLine();
-      return () => {
-        homeWatchers -= 1;
       };
     },
 
@@ -583,7 +536,6 @@ export function createQuotaClient(
       apply(outcome.value.snapshot, outcome.directory, {
         id: sessionID,
         call,
-        notices: true,
         read,
       });
       return snapshot(sessionID, outcome.directory);
@@ -604,7 +556,6 @@ export function createQuotaClient(
         retryCancels.clear();
         unavailableExhausted.clear();
         loading.clear();
-        loadingHomeLine = 0;
         events?.abort();
         events = undefined;
         clearInterval(timer);

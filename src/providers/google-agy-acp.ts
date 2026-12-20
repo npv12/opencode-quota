@@ -17,8 +17,8 @@ import {
   untrustedProjectFolders,
 } from "../lib/quota-cli.js";
 import {
-  failedAccount,
   FIVE_HOUR,
+  failedAccount,
   keySlug,
   type ProviderFetchResult,
   WEEKLY,

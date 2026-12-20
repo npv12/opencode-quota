@@ -10,14 +10,14 @@ import { asRecord, finiteNumber, nonEmptyString } from "./json-guards.js";
 import {
   type CliSpawnRequest as AlibabaTokenPlanSpawnRequest,
   type CliSpawnResult as AlibabaTokenPlanSpawnResult,
-  runQuotaCli,
   envWithTrustedPath,
   isInsideProject,
   isPathInside,
   isShellLauncherPath,
   listTrustedPathDirectories,
-  untrustedProjectFolders,
+  runQuotaCli,
   SHELL_LAUNCHER_NAMES,
+  untrustedProjectFolders,
 } from "./quota-cli.js";
 
 const ALIBABA_TOKEN_PLAN_COMMAND = "bl";

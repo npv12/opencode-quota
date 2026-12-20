@@ -41,10 +41,10 @@ import {
   isSettingsGroup,
   NODE_WALKER,
   PLAIN_WALKER,
+  SETTINGS_SCHEMA,
   type Settings,
   type SettingsIssue,
   type SettingsPatch,
-  SETTINGS_SCHEMA,
   settingsFrom,
 } from "./schema.js";
 

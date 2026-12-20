@@ -26,10 +26,12 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 // OpenCode can reload the plugin within one process. Those copies share this set, but a
 // different worker thread can have the same pid and a separate set, hence the prefix.
 const tokenState = Symbol.for("@slkiser/opencode-quota/file-lock/v1");
-const { tokenPrefix, activeTokens } = ((globalThis as Record<symbol, unknown>)[tokenState] ??= {
-  tokenPrefix: `${randomUUID()}-`,
-  activeTokens: new Set<string>(),
-}) as { tokenPrefix: string; activeTokens: Set<string> };
+const shared = globalThis as Record<symbol, unknown>;
+shared[tokenState] ??= { tokenPrefix: `${randomUUID()}-`, activeTokens: new Set<string>() };
+const { tokenPrefix, activeTokens } = shared[tokenState] as {
+  tokenPrefix: string;
+  activeTokens: Set<string>;
+};
 
 const errorCode = (error: unknown) =>
   error && typeof error === "object" && "code" in error ? String(error.code) : "";

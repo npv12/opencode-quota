@@ -21,7 +21,7 @@ export function readEnvClaudeConfigDir(
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform,
 ): string | undefined {
-  if (env["CLAUDE_CONFIG_DIR"] !== undefined) return env["CLAUDE_CONFIG_DIR"];
+  if (env.CLAUDE_CONFIG_DIR !== undefined) return env.CLAUDE_CONFIG_DIR;
   if (platform !== "win32") return undefined;
   for (const [key, value] of Object.entries(env)) {
     if (key.toLowerCase() === "claude_config_dir" && value !== undefined) {
@@ -45,7 +45,7 @@ export function isDefaultClaudeConfigDir(
 
 /** Missing settings inherit the previous layer. An explicit empty list uses Claude's own folder. */
 function configDirValues(settings: Record<string, unknown> | null): string[] | undefined {
-  const value = settings?.["configDir"];
+  const value = settings?.configDir;
   if (value === undefined) return undefined;
   const list = Array.isArray(value) ? value : [value];
   return list.filter((item): item is string => typeof item === "string");
@@ -84,13 +84,13 @@ export async function claudeAgentConfigDirs(directory: string): Promise<Array<st
 
   for (const { config } of await readOpenCodeConfigs(directory)) {
     // OpenCode migrates v1 options, then replaces whole providers with same-file v2 entries.
-    const native = asRecord(asRecord(config["providers"])?.["claude-agent"]);
-    const agent = native ?? asRecord(asRecord(config["provider"])?.["claude-agent"]);
+    const native = asRecord(asRecord(config.providers)?.["claude-agent"]);
+    const agent = native ?? asRecord(asRecord(config.provider)?.["claude-agent"]);
     if (!agent) continue;
     const key = native ? "settings" : "options";
     providerDirs = configDirValues(asRecord(agent[key])) ?? providerDirs;
 
-    for (const [modelId, rawModel] of Object.entries(asRecord(agent["models"]) ?? {})) {
+    for (const [modelId, rawModel] of Object.entries(asRecord(agent.models) ?? {})) {
       if (rawModel === null) {
         modelEntries.delete(modelId);
         continue;
@@ -99,7 +99,7 @@ export async function claudeAgentConfigDirs(directory: string): Promise<Array<st
       if (!model) continue;
 
       const entry = modelEntries.get(modelId) ?? {};
-      if (typeof model["disabled"] === "boolean") entry.disabled = model["disabled"];
+      if (typeof model.disabled === "boolean") entry.disabled = model.disabled;
       const dirs = configDirValues(asRecord(model[key]));
       if (dirs !== undefined) entry.dirs = dirs;
       modelEntries.set(modelId, entry);

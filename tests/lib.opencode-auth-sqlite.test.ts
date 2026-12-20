@@ -12,21 +12,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { gzipSync } from "node:zlib";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  activeCredentialRows,
+  bindCredentialSource,
+  type CredentialMethod,
+  type CredentialRow,
+  clearCredentialRowCacheForTests,
+  getCredentialSourceDiagnostics,
+  readCredentialRows,
+} from "../src/lib/opencode-auth.js";
 import {
   clearCredentialCatalogCacheForTests,
   createSqliteCredentialSource,
 } from "../src/lib/opencode-auth-sqlite.js";
-import {
-  bindCredentialSource,
-  clearCredentialRowCacheForTests,
-  getCredentialSourceDiagnostics,
-  activeCredentialRows,
-  type CredentialMethod,
-  type CredentialRow,
-  readCredentialRows,
-} from "../src/lib/opencode-auth.js";
 import {
   type CredentialDatabaseRow,
   writeCredentialDatabase,
@@ -497,20 +496,23 @@ describe("the terminal command's database login reader", () => {
     ]);
   });
 
-  it.each(["{broken", "[]", '"text"', "123", ""])(
-    "ignores malformed or non-object OPENCODE_CONFIG_CONTENT (%s) without throwing",
-    async (inlineContent) => {
-      writeCredentialDatabase(databasePath, BASE_ROWS);
-      insertV7Catalog(databasePath, v7Catalog([snapshot("deepseek", "DeepSeek")]));
-      vi.stubEnv("OPENCODE_CONFIG_CONTENT", inlineContent);
+  it.each([
+    "{broken",
+    "[]",
+    '"text"',
+    "123",
+    "",
+  ])("ignores malformed or non-object OPENCODE_CONFIG_CONTENT (%s) without throwing", async (inlineContent) => {
+    writeCredentialDatabase(databasePath, BASE_ROWS);
+    insertV7Catalog(databasePath, v7Catalog([snapshot("deepseek", "DeepSeek")]));
+    vi.stubEnv("OPENCODE_CONFIG_CONTENT", inlineContent);
 
-      const rows = await readCredentialRows(["deepseek", "openai"]);
-      expect(rows.map((row) => [row.id, row.registered, row.integrationName])).toEqual([
-        ["deepseek", true, "DeepSeek"],
-        ["openai", false, undefined],
-      ]);
-    },
-  );
+    const rows = await readCredentialRows(["deepseek", "openai"]);
+    expect(rows.map((row) => [row.id, row.registered, row.integrationName])).toEqual([
+      ["deepseek", true, "DeepSeek"],
+      ["openai", false, undefined],
+    ]);
+  });
 
   it("leaves the database file byte-for-byte unchanged and reports sqlite as the source", async () => {
     writeCredentialDatabase(databasePath, BASE_ROWS);

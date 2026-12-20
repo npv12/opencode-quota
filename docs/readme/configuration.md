@@ -2,7 +2,7 @@
 
 # Configuration
 
-Open **Settings → Quota** in OpenCode Desktop or `/quota_settings` in the TUI. Both use the same settings file.
+Most people need no settings. To change one, edit `opencode-quota/settings.jsonc` in OpenCode's config folder.
 
 ## Where settings live
 
@@ -11,73 +11,40 @@ One global file, `settings.jsonc`:
 - `~/.config/opencode/opencode-quota/settings.jsonc` on every OS (`$XDG_CONFIG_HOME/opencode/...` when `XDG_CONFIG_HOME` is set)
 - `$OPENCODE_CONFIG_DIR/opencode-quota/settings.jsonc` when `OPENCODE_CONFIG_DIR` is set (it replaces the global folder, like OpenCode 2)
 
-There are no project settings. Comments and trailing commas are allowed. Every key is optional; a missing or invalid value uses its default. `/quota_status` shows the file it reads and any problems in it.
+There are no project settings. Comments and trailing commas are allowed. Every key is optional; a missing or invalid value uses its default.
 
-The file holds only the settings you change, so the rest follow their defaults, also when a newer version changes one. Without the file nothing is written; the first Save, Plugin tab switch or agent change creates it. Settings from 4.x or 5.x convert on the first start: see [Updating](updating.md#moving-from-5x).
+The file holds only the settings you change, so the rest follow their defaults, also when a newer version changes one. Without the file nothing is written; editing the file creates it. Settings from 4.x or 5.x convert on the first start: see [Updating](updating.md#moving-from-5x).
 
-In the TUI, `/quota_usage`, `/quota`, `/quota_status` and `/quota_settings` open **Usage**, **Limits**, **Plugin** and **Customize** by default. In the **Customize** view, click the sidebar title to switch between expanded and collapsed views. Drag providers, rows and dividers, or select an element to change its settings. **All colors** lists every role. **Simulate** previews warning, low and error states without changing your settings. **Save** keeps the file’s comments, **Discard** drops edits and **Reset** restores the selected surface’s defaults except row names. Changes on **Plugin** save immediately. File edits and saves reach every open TUI within a few seconds.
+The TUI quota window has two tabs, Usage and Limits, and `/quota` opens it on Limits. Settings are read from `settings.jsonc`; an edit reaches every open TUI within a few seconds.
 
-Three settings are file only: `providers.custom` ([custom providers](providers.md#custom-providers)), `providers.anthropic.binaryPath` and `system.exportPath`. Credentials never go in this file: see [API keys](providers.md#api-keys).
+Two settings are file only: `providers.custom` ([custom providers](providers.md#custom-providers)) and `providers.anthropic.binaryPath`. Credentials never go in this file: see [API keys](providers.md#api-keys).
 
 Nest the keys in the file:
 
 ```jsonc
 {
   "sidebar": { "sessionTokens": false },
-  "collapsed": { "window": { "anthropic": "five_hour" } },
-  "statusLine": { "window": { "anthropic": "week" } },
-  "toast": { "afterReply": "off" },
   "colors": { "good": "green" },
   "layout": { "barWidth": 10 },
-  "words": { "percent": "used", "reset": "compact" },
+  "words": { "percent": "bare", "reset": "decimal" },
   "providers": { "off": ["openai"], "checking": { "requestTimeoutMs": 12000 } },
-  "system": { "exportFile": true },
 }
 ```
 
 ## TUI surfaces
 
-- **Sidebar:** the `Quota` panel in a session's sidebar. Click its title to collapse it to one line per provider (**Collapsed**).
-- **Status line:** shown when no sidebar panel with quota is on screen. In **Customize → Status line → Position**, choose **Below input** (default) or **Above input** for a full row that can fit more accounts. **Next to sidebar** on its page shows it there too.
-- **Toasts:** after compaction, when every provider fails, and after a reply once a shown limit is getting low.
-
-In OpenCode Desktop (`2.6.0+`, experimental), the command palette opens **Quota** on **Limits**, **Quota Usage** on **Cost**, and **Quota Settings** on the settings page. **Cost** and **Tokens** show daily charts and breakdowns by model, provider or day. Choose a date range for all sessions, or count a whole session with or without its subagents. Select a model for its cache hit rate and price per million tokens.
-
-Rune Desktop previews unsaved changes in the side panel, compact rail and bottom strip while **Settings → Quota** is open. Drag items to **Hidden** and select them there to restore them. Select a status item and use **‹ ›** to move it. **Test toast** sends the preview as a plain-text Desktop notification. **Discard** asks for confirmation. **Plugin** switches save immediately. **Providers** lists provider switches and shows where custom providers send requests.
-
-Desktop shows `sidebar` in the Quota side panel, `collapsed` in a titlebar pill (and in the Quota side tab when folded), `statusLine` in a strip at the bottom of the window and a pill above the message box (the strip also shows while the Quota tab does; `statusLine.withSidePanel: false` hides it then; `statusLine.composerPill: false` hides only the pill), and `toast` in its notifications. Web has none of these; there `/quota`, `/quota_usage` and `/quota_status` post a report in the chat.
+`/quota` opens the window on Limits. `tab` moves between Limits and Usage. The sidebar panel shows the limiting window for each provider, with a bare percentage and a compact reset time. Percentages follow the Colors settings.
 
 ## All settings
 
 <details>
 <summary>Settings by section</summary>
 
-### Sidebar, Collapsed, Status line and Toast
+### Sidebar
 
-Each section has `show: true`, `runsOut` (`true` for `sidebar` and `toast`, `false` for `collapsed` and `statusLine`), `hidden: []`, `providerOrder: []`, and `rowOrder: {}`. `hidden` lists provider or row ids. `providerOrder` lists provider ids. `rowOrder` maps a provider id to a list of row ids. Unlisted ids follow their normal order.
+This fork shows only the sidebar panel. The `collapsed`, `statusLine` and `toast` keys stay readable for settings converted from upstream, but no surface shows them.
 
-In `sidebar.providerOrder`, add `"---"` wherever you want a divider in the expanded panel. Use `["---"]` for a line directly below the title, or `["---", "openai", "---", "anthropic"]` for a second line between providers. Adjacent dividers appear as one. A divider appears only if a visible provider follows it.
-
-| Setting | Default | Values |
-| --- | --- | --- |
-| `sidebar.sessionTokens`, `toast.sessionTokens` | `true` | Show the session tokens line. |
-| `sidebar.names`, `toast.names` | `{}` | Row ids mapped to names. The collapsed sidebar, status line and Limits tab use the sidebar's. |
-| `collapsed.window`, `statusLine.window` | `{}` | Provider ids, and `"*"` for all providers, mapped to `lowest`, `rpm`, `hour`, `five_hour`, `session`, `day`, `week`, `month`, `year`, `mcp`, or `code_review`. A provider's own entry wins over `"*"`. Missing means lowest left. |
-| `statusLine.position` | `"below"` | TUI sessions only. `"below"` shares the footer with the folder name. `"above"` uses a separate row above the input. Home and Desktop keep their own layouts. |
-| `statusLine.withSidebar` | `false` | The terminal's: also show the status line while a sidebar panel shows quota. |
-| `statusLine.withSidePanel` | `true` | Desktop's: also show the bottom strip while the Quota tab shows in the side panel. `false` hides it then. |
-| `statusLine.composerPill` | `true` | Desktop's: show the pill above the message box. `false` hides only the pill; the bottom strip stays. |
-| `statusLine.detail` | `"auto"` | `auto`, `one`, `full`, `bar`, `reset`, `numbers`. |
-| `statusLine.width` | `0` | Whole number 0–1000. 0 uses all free space. |
-| `statusLine.autoScrollSeconds` | `0` | Whole number 0–600. 0 switches scrolling off. |
-| `statusLine.home` | `false` | Show the status line at the bottom of Home. |
-| `toast.afterReply` | `"low"` | `off`, `always`, or `low` (only while a shown limit is below `colors.warningBelow`). |
-| `toast.afterQuestion` | `false` | Show quota after a question. |
-| `toast.afterCompaction` | `true` | Show quota after compaction. |
-| `toast.whenAllFail` | `true` | Show quota when every provider fails. |
-| `toast.resetNotice` | `"off"` | `off`, `weekly`, or `all`. |
-| `toast.layout` | `"grouped"` | TUI only. `grouped` (a line per row under its provider) or `detailed` (two lines per row, the 5.x look). |
-| `toast.seconds` | `9` | Whole number 1–120. |
+The sidebar's section is `sidebar`: `show`, `hidden`, `providerOrder`, `rowOrder`, `names` and `sessionTokens`. The fork's sidebar itself stays minimal and headerless: it shows one line per provider account with the limiting window, a compact reset and a bare percent. The other sections (`collapsed`, `statusLine`, `toast`) are still read from files converted from upstream, but no surface shows them.
 
 ### Colors
 
@@ -85,7 +52,7 @@ Roles are `good`, `warning`, `low`, `empty`, `title`, `provider`, `account`, `la
 
 | Setting | Default | Values |
 | --- | --- | --- |
-| `colors.levelBy` | `"left"` | `left` or `pace`. With `pace`, the level colors follow how fast a limit is used against even use until its reset: `good` at or under even use (an untouched limit included), `warning` up to 5 points faster than even use, `low` faster than that. Before a tenth of the window has passed, a fast pace says too little, so the row follows the share left, and a nearly used-up limit is still `low`. A row without a reset time or a known window length follows the share left. Whether a toast shows after a reply (`toast.afterReply: "low"`) still goes by the share left. **Bar colors follow** in the bar inspector. |
+| `colors.levelBy` | `"left"` | `left` or `pace`. With `pace`, the level colors follow how fast a limit is used against even use until its reset: `good` at or under even use (an untouched limit included), `warning` up to 5 points faster than even use, `low` faster than that. Before a tenth of the window has passed, a fast pace says too little, so the row follows the share left, and a nearly used-up limit is still `low`. A row without a reset time or a known window length follows the share left. Whether a toast shows after a reply (`toast.afterReply: "low"`) still goes by the share left. |
 | `colors.warningBelow` | `50` | Whole number 0–100, percent left below which quota is getting low. |
 | `colors.lowBelow` | `20` | Whole number 0–100, percent left below which quota is almost out. |
 
@@ -93,11 +60,11 @@ Roles are `good`, `warning`, `low`, `empty`, `title`, `provider`, `account`, `la
 
 | Setting | Default | Values |
 | --- | --- | --- |
-| `layout.bar` | `"blocks"` | `blocks`, `rounded-blocks`, `shades`, `rounded-shades`, `line`, `squares`, `dots`, `none`. Rounded ends in the terminal need a Nerd Font or a Powerline-patched font with rounded glyphs. |
-| `layout.barWidth` | `"fill"` | `fill` takes the space the other columns leave, at most 20 cells on the sidebar and 10 on the collapsed panel; or a whole number 1–30. |
-| `layout.evenUse` | `true` | The `┃` mark where even use until the reset would be, in the bars of every place, the Limits tab included. It is not the bar's value. Select a bar to toggle **Even-use mark**. |
-| `layout.indent` | `1` | TUI only. Whole number 0–4. |
-| `layout.labelWidth` | `8` | TUI only. Whole number 3–20: the most columns a row name takes. |
+| `layout.bar` | `"blocks"` | `blocks`, `shades`, `line`, `squares`, `dots`, `none`. |
+| `layout.barWidth` | `"fill"` | `fill` takes the room the other columns leave, at most 20 cells on the sidebar and 10 on the collapsed panel; or a whole number 1–30. |
+| `layout.evenUse` | `true` | The `┃` mark where even use until the reset would be, in the bars of every place, the Limits tab included. It is not the bar's value. |
+| `layout.indent` | `1` | Whole number 0–4. |
+| `layout.labelWidth` | `8` | Whole number 3–20: the most columns a row name takes. |
 | `layout.providerGap` | `1` | Whole number 0–2. |
 | `layout.separator` | `" · "` | Up to 5 characters. |
 
@@ -107,10 +74,10 @@ These settings apply across surfaces. JSON output never changes with them.
 
 | Setting | Default | Values |
 | --- | --- | --- |
-| `words.percent` | `"left"` | `left`, `remaining`, `bare`, `used`. Bars and the even-use mark follow it, so `used` fills the bar by the share used. The expanded sidebar panel says the word in its title ("▼ Quota used") and its rows stay bare ("42%"); every other place writes "42% used". Colors and warning levels stay on the share left. |
+| `words.percent` | `"left"` | `left`, `remaining`, `bare`, `used`. The sidebar always writes a bare percent; the Limits tab follows this setting. |
 | `words.reset` | `"smart"` | `smart`, `exact`, `compact`, `short`, `decimal`, or `percent`: the share of the window's time left (used, with `words.percent` `used`), then the time in its largest unit (`0%/91% 28d`); only the time when the window's start is unknown. |
 | `words.resetDecimals` | `1` | Whole number 0–4. |
-| `words.rowNames` | `"short"` | `short` (`5h`, `7d`) or `full` (`Weekly`), on the sidebar, collapsed panel, status line and toasts. |
+| `words.rowNames` | `"short"` | `short` (`5h`, `7d`) or `full` (`Weekly`), on the sidebar. |
 | `words.detail` | `"summary"` | `detailed` includes supplementary rows. |
 | `words.onlyCurrentModel` | `false` | Show only providers serving the current model. |
 | `words.sessionTokens` | `"current"` | `current` counts this chat; `tree` adds its subagent sessions. |
@@ -136,14 +103,3 @@ These settings apply across surfaces. JSON output never changes with them.
 
 Usage applies the current project's local OpenCode prices (`providers.<provider>.models.<model>.cost` in `opencode.json` or `opencode.jsonc`) to all displayed history before automatic matching, including cache rates, zero prices and context tiers. Cursor estimates and local budgets keep their automatic prices.
 
-### System
-
-| Setting | Default | Values |
-| --- | --- | --- |
-| `system.exportFile` | `false` | Write quota JSON when the snapshot changes. See [External integration](external-integration.md). |
-| `system.exportPath` | `""` | Empty uses `$XDG_CACHE_HOME/opencode/quota-export.json`; otherwise an absolute or `~/` path without `..`. File only. |
-| `system.telemetry` | `false` | Publish quota and cache-age metrics through OpenCode's global OpenTelemetry MeterProvider. |
-| `system.settingsMenu` | `"new"` | TUI only. In **Plugin → Settings menu**, **New** (`"new"`) opens **Customize**. **Classic** (`"classic"`) opens **Layout** on **All places** and adds the **Colors** tab. |
-| `system.oldCommands` | `true` | List the 4.x and 5.x `/tokens_*` commands, each `/quota_usage` on its range. |
-
-</details>
