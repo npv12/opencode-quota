@@ -29,7 +29,7 @@ const provider = {
     return {
       rows: [
         {
-          id: id + ".weekly",
+          id: `${id}.weekly`,
           providerId: id,
           label: "Weekly",
           type: "quota",

@@ -1,11 +1,10 @@
-import { readFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { rowsFromProviderResult } from "../src/core/rows.js";
 import type { QuotaRow, QuotaSnapshot } from "../src/core/types.js";
-import { pickedGroups } from "../src/gui/surfaces-model.js";
 import { readCodexCliAuth } from "../src/lib/codex-cli-auth.js";
 import { type CredentialRow, readCredentialRows } from "../src/lib/opencode-auth.js";
 import { openaiProvider } from "../src/providers/openai.js";
@@ -138,30 +137,28 @@ describe("OpenAI quota from the Codex CLI sign-in", () => {
   it.each([
     { name: "an unknown account", row: sharingRow() },
     { name: "a verified alias", row: { ...sharingRow(accountToken("shared")), label: "Work" } },
-  ])(
-    "keeps the CLI source visible when compact displays omit the plan for $name",
-    async ({ row }) => {
-      codexHome({ access_token: "cli-token", account_id: "shared" });
-      fakeHttp(() => usageReply());
-      const { rows } = await fetchRows([row]);
-      const snapshot: QuotaSnapshot = {
-        version: 6,
-        generatedAtMs: NOW_MS,
-        serverId: "test",
-        revision: 1,
-        resetNotices: [],
-        providers: [
-          { providerId: "openai", label: "OpenAI", rows, checkedAtMs: NOW_MS, refreshing: false },
-        ],
-      };
-      const settings = defaultSettings();
-      const status = statusLayout(statusLineInput(snapshot, settings, NOW_MS), 100, 0, "numbers");
-      expect(status.shown.map(lineText).join(" ")).toContain("Codex CLI 42%");
-      const collapsed = sidebarPanel(snapshot, settings, { width: 36, nowMs: NOW_MS, open: false });
-      expect(collapsed.lines.map(lineText).join(" ")).toContain("Codex CLI");
-      expect(pickedGroups(snapshot, settings, "statusLine", NOW_MS)[0]?.title).toBe("Codex CLI");
-    },
-  );
+  ])("keeps the CLI source visible when compact displays omit the plan for $name", async ({
+    row,
+  }) => {
+    codexHome({ access_token: "cli-token", account_id: "shared" });
+    fakeHttp(() => usageReply());
+    const { rows } = await fetchRows([row]);
+    const snapshot: QuotaSnapshot = {
+      version: 6,
+      generatedAtMs: NOW_MS,
+      serverId: "test",
+      revision: 1,
+      resetNotices: [],
+      providers: [
+        { providerId: "openai", label: "OpenAI", rows, checkedAtMs: NOW_MS, refreshing: false },
+      ],
+    };
+    const settings = defaultSettings();
+    const status = statusLayout(statusLineInput(snapshot, settings, NOW_MS), 100, 0, "numbers");
+    expect(status.shown.map(lineText).join(" ")).toContain("Codex CLI 42%");
+    const collapsed = sidebarPanel(snapshot, settings, { width: 36, nowMs: NOW_MS, open: false });
+    expect(collapsed.lines.map(lineText).join(" ")).toContain("Codex CLI");
+  });
 
   it("keeps the status row when no Codex CLI sign-in exists", async () => {
     codexHome();
@@ -508,27 +505,26 @@ describe("Codex CLI account boundaries", () => {
     expect(JSON.stringify(fetched)).not.toContain(home);
   });
 
-  it.each([2592000, 2628000])(
-    "keeps monthly windows of %i seconds and rounds displayed CLI credits",
-    async (seconds) => {
-      codexHome({ access_token: "cli-token" });
-      fakeHttp(() => ({
-        plan_type: "plus",
-        rate_limit: { primary_window: { limit_window_seconds: seconds, used_percent: 10 } },
-        credits: { has_credits: true, balance: "51217.9053020000" },
-      }));
-      const { rows } = await fetchRows([sharingRow()]);
-      expect(rows[0]).toMatchObject({
-        id: "openai.monthly",
-        percentRemaining: 90,
-        account: "Codex CLI, Plus",
-      });
-      expect(rows[1]).toMatchObject({
-        id: "openai.codex_credits",
-        amount: { decimal: "51217.9053020000" },
-        account: "Codex CLI, Plus",
-      });
-      expect(rowValueText(rows[1]!)).toBe("51,217.91 credits left");
-    },
-  );
+  it.each([
+    2592000, 2628000,
+  ])("keeps monthly windows of %i seconds and rounds displayed CLI credits", async (seconds) => {
+    codexHome({ access_token: "cli-token" });
+    fakeHttp(() => ({
+      plan_type: "plus",
+      rate_limit: { primary_window: { limit_window_seconds: seconds, used_percent: 10 } },
+      credits: { has_credits: true, balance: "51217.9053020000" },
+    }));
+    const { rows } = await fetchRows([sharingRow()]);
+    expect(rows[0]).toMatchObject({
+      id: "openai.monthly",
+      percentRemaining: 90,
+      account: "Codex CLI, Plus",
+    });
+    expect(rows[1]).toMatchObject({
+      id: "openai.codex_credits",
+      amount: { decimal: "51217.9053020000" },
+      account: "Codex CLI, Plus",
+    });
+    expect(rowValueText(rows[1]!)).toBe("51,217.91 credits left");
+  });
 });

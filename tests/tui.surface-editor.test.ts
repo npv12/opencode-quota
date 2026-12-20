@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 import type { QuotaSnapshot } from "../src/core/types.js";
 import { defaultSettings } from "../src/settings/schema.js";
 import { setIn } from "../src/tui/display.js";
@@ -173,45 +173,6 @@ describe("the Settings tree's lines and edits", () => {
     expect(surfaceEditor(page, QUOTA).cycleWindow("claude", 1)(SETTINGS)).toBe(SETTINGS);
   });
 
-  it("names the same default in the tree, rename hint and renamed detail", () => {
-    const unit = { kind: "currency", code: "USD" } as const;
-    const editor = surfaceEditor(
-      "sidebar",
-      snapshot([
-        providerSnapshot("opencode", "OpenCode Zen", [
-          quotaRow("opencode.monthly", {
-            label: "Monthly",
-            type: "budget",
-            used: { decimal: "0.11", unit },
-            limit: { decimal: "30", unit },
-          }),
-        ]),
-        providerSnapshot(
-          "alibaba-token-plan",
-          "Alibaba Token Plan",
-          ["Forest", "Lake"].map((account) =>
-            quotaRow(`alibaba-token-plan.team.${account.toLowerCase()}`, {
-              label: "Credits",
-              account,
-            }),
-          ),
-        ),
-      ]),
-    );
-    for (const [id, name] of [
-      ["opencode.monthly", "Budget"],
-      ["alibaba-token-plan.team.forest", "Credits (Forest)"],
-    ]) {
-      const rename = editor.rename(id);
-      if (!rename) throw new Error(`missing rename for ${id}`);
-      expect(editor.lines(SETTINGS, NOW).find((line) => line.id === id)?.label).toBe(name);
-      expect(rename.hint).toContain(`its own name ("${name}")`);
-      expect(
-        editor.lines(rename.apply("Mine")(SETTINGS), NOW).find((line) => line.id === id)?.detail,
-      ).toBe(`was "${name}"`);
-    }
-  });
-
   it("ticks, switches and renames on its own page's settings", () => {
     const toast = surfaceEditor("toast", QUOTA);
     const hidden = toast.toggleHidden("copilot")(SETTINGS);
@@ -229,36 +190,4 @@ describe("the Settings tree's lines and edits", () => {
     const collapsed = surfaceEditor("collapsed", QUOTA);
     expect([toast.rename("claude"), collapsed.rename("claude.7d")]).toEqual([undefined, undefined]);
   });
-});
-
-it("preserves absent providers and rows in their saved slots when moving visible ones", () => {
-  const editor = surfaceEditor("sidebar", TREE);
-  const original = setIn(SETTINGS, ["sidebar", "providerOrder"], ["a", "ext-away", "b"]);
-  const ordered = setIn(original, ["sidebar", "rowOrder", "a"], ["a.x", "a.away", "a.y"]);
-  const moved = editor.move("a", 1)(editor.drag("a.x", 2)(ordered));
-  expect(moved.sidebar.providerOrder).toEqual(["b", "ext-away", "a", "c"]);
-  expect(moved.sidebar.rowOrder.a).toEqual(["a.y", "a.away", "a.x"]);
-});
-
-it("keeps divider and offline slots while dragging or moving sidebar providers", () => {
-  const editor = surfaceEditor("sidebar", TREE);
-  const display = defaultSettings();
-  display.sidebar.providerOrder = ["---", "a", "---", "ext-away", "---", "b"];
-  expect(
-    editor
-      .lines(display, NOW)
-      .filter((line) => !line.row)
-      .map((line) => line.id),
-  ).toEqual(["a", "b", "c"]);
-  const dragged = editor.drag("a", 4)(display);
-  expect(dragged.sidebar.providerOrder).toEqual(["---", "b", "---", "ext-away", "---", "a", "c"]);
-  expect(editor.move("c", -1)(dragged).sidebar.providerOrder).toEqual([
-    "---",
-    "b",
-    "---",
-    "ext-away",
-    "---",
-    "c",
-    "a",
-  ]);
 });

@@ -1,9 +1,9 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it, vi } from "vitest";
 import { envWithCaseInsensitiveOverride } from "../src/lib/quota-cli.js";
-import { googleAgyAcpProvider as provider } from "../src/providers/google-agy-acp.js";
 import { googleAgyProvider } from "../src/providers/google-agy.js";
+import { googleAgyAcpProvider as provider } from "../src/providers/google-agy-acp.js";
 import { fetchRows, rowSummary, useProviderWorld } from "./helpers/provider-fetch.js";
 import { createProviderAvailabilityContext } from "./helpers/provider-test-harness.js";
 
@@ -127,26 +127,26 @@ describe.runIf(process.platform !== "win32")("local agy process", () => {
     ]);
   });
 
-  it.each(["error: unknown command 'usage'", 'Error: unexpected argument "usage".'])(
-    "falls back to -p /usage --output-format json on older agy (%s)",
-    async (errorLine) => {
-      const { log } = shim(`if [ "$1" = "usage" ]; then
+  it.each([
+    "error: unknown command 'usage'",
+    'Error: unexpected argument "usage".',
+  ])("falls back to -p /usage --output-format json on older agy (%s)", async (errorLine) => {
+    const { log } = shim(`if [ "$1" = "usage" ]; then
   cat >&2 <<'EOF'
 ${errorLine}
 EOF
   exit 2
 fi
 echo '${usage}'`);
-      const result = await fetchRows(provider);
-      expect(readFileSync(log, "utf8").trim().split("\n")).toEqual([
-        "-p",
-        "/usage",
-        "--output-format",
-        "json",
-      ]);
-      expect(result.rows).toHaveLength(4);
-    },
-  );
+    const result = await fetchRows(provider);
+    expect(readFileSync(log, "utf8").trim().split("\n")).toEqual([
+      "-p",
+      "/usage",
+      "--output-format",
+      "json",
+    ]);
+    expect(result.rows).toHaveLength(4);
+  });
 
   it("reports login_expired fast when signed out without running the legacy command", async () => {
     const { log } = shim(`echo "Please sign in to view account usage (private-user)" >&2

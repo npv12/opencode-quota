@@ -1,27 +1,14 @@
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import type { QuotaSnapshot } from "../src/core/types.js";
+import { describe, expect, it, vi } from "vitest";
 import type { QuotaRpcSaveSettingsInput, QuotaRpcSettingsOutput } from "../src/rpc.js";
 import { checkSetting } from "../src/settings/index.js";
 import { CHANGED_SINCE_REVIEW } from "../src/settings/schema.js";
-import type { QuotaClient } from "../src/tui/client.js";
-import {
-  createFileDisplay,
-  FIELDS,
-  type Field,
-  presetChoice,
-  presetValues,
-  typedNumber,
-} from "../src/tui/display.js";
+import { FIELDS, type Field, presetChoice, presetValues, typedNumber } from "../src/tui/display.js";
 import {
   createServerSettings,
   isTicked,
   settingsPatch,
   withTick,
 } from "../src/tui/server-settings.js";
-import { SidebarPanel } from "../src/tui/sidebar.tsx";
-import { DEFAULT_WORDS } from "../src/view/format.js";
-import { stubJsx } from "./helpers/fake-tui-host.js";
-import { textLines, THEME } from "./helpers/jsx-tree.js";
 
 const field = (path: string) => FIELDS.find((item) => item.path === path) as Field;
 
@@ -229,71 +216,6 @@ describe("the server settings this window edits", () => {
     expect(server.saved()?.values["words.percent"]).toBe("used");
     expect([server.value("words.percent"), server.dirty()]).toEqual(["left", true]);
   });
-
-  it("keeps the edit back to left when a tab load supersedes the Save read", async () => {
-    const rpc = fakeRpc();
-    const server = createServerSettings(rpc);
-    await server.load();
-    const committed = { ...SAVED, values: { ...SAVED.values, "words.percent": "used" } };
-    const read = Promise.withResolvers<QuotaRpcSettingsOutput>();
-    const tab = Promise.withResolvers<QuotaRpcSettingsOutput>();
-    rpc.settings.mockReturnValueOnce(read.promise).mockReturnValueOnce(tab.promise);
-    server.set("words.percent", "used");
-    const saving = server.save();
-    server.set("words.percent", "left");
-    await vi.waitFor(() => expect(rpc.settings).toHaveBeenCalledTimes(2));
-    const loading = server.load();
-    read.resolve(committed);
-    await saving;
-    tab.resolve(committed);
-    await loading;
-    expect([server.value("words.percent"), server.dirty()]).toEqual(["left", true]);
-    await server.save();
-    expect(rpc.saveSettings).toHaveBeenLastCalledWith({ patch: { words: { percent: "left" } } });
-  });
-
-  it("keeps a committed patch and switch clean when the Save read fails", async () => {
-    const rpc = fakeRpc();
-    const server = createServerSettings(rpc);
-    await server.load();
-    server.set("words.percent", "used");
-    server.switchCustom("gw", true);
-    rpc.settings.mockRejectedValueOnce(new Error("disconnected"));
-    await server.save();
-    expect([server.value("words.percent"), server.customOn("gw"), server.dirty()]).toEqual([
-      "used",
-      true,
-      false,
-    ]);
-    await server.save();
-    expect(rpc.saveSettings).toHaveBeenCalledTimes(1);
-  });
-
-  it.each(["draft", "switch"])(
-    "merges overlapping writes when both reads fail (first write: %s)",
-    async (first) => {
-      const rpc = fakeRpc();
-      const server = createServerSettings(rpc);
-      await server.load();
-      const read = Promise.withResolvers<QuotaRpcSettingsOutput>();
-      rpc.settings.mockReturnValueOnce(read.promise).mockRejectedValueOnce(new Error("offline"));
-      server.set("words.percent", "used");
-      const saving = first === "draft" ? server.save() : server.saveNow("system.telemetry", true);
-      server.set("words.percent", "left");
-      await vi.waitFor(() => expect(rpc.settings).toHaveBeenCalledTimes(2));
-      await server.saveNow("system.exportFile", true);
-      read.reject(new Error("offline"));
-      await saving;
-
-      expect(server.value("system.exportFile")).toBe(true);
-      if (first === "draft") {
-        expect(server.saved()?.values["words.percent"]).toBe("used");
-        expect([server.value("words.percent"), server.dirty()]).toEqual(["left", true]);
-      } else {
-        expect([server.value("system.telemetry"), server.dirty()]).toEqual([true, false]);
-      }
-    },
-  );
 
   it("reloads and marks a custom provider whose definition changed since the window showed it", async () => {
     const issue = { key: "providers.custom.gw", message: CHANGED_SINCE_REVIEW };
@@ -571,84 +493,5 @@ describe("the server settings this window edits", () => {
     await saving;
     expect(server.value("sidebar.names")).toEqual({ first: "Draft", other: "Other TUI" });
     expect(server.dirty()).toBe(true);
-  });
-
-  describe("words on the surfaces", () => {
-    afterEach(() => {
-      vi.unstubAllGlobals();
-      vi.useRealTimers();
-    });
-
-    /** The server's last snapshot: it still has the words from before Save. */
-    const SNAPSHOT: QuotaSnapshot = {
-      version: 6,
-      providers: [
-        {
-          providerId: "copilot",
-          label: "Copilot",
-          rows: [
-            {
-              id: "copilot.weekly",
-              providerId: "copilot",
-              label: "Weekly",
-              type: "quota",
-              method: "remote_api",
-              authority: "provider_reported",
-              window: "week",
-              prominence: "primary",
-              percentRemaining: 80,
-            },
-          ],
-          okAtMs: 0,
-          checkedAtMs: 0,
-          refreshing: false,
-          debug: [],
-        },
-      ],
-      resetNotices: [],
-      generatedAtMs: 0,
-      serverId: "server",
-      revision: 1,
-      words: { ...DEFAULT_WORDS, percent: "left" },
-    };
-
-    it("keeps showing the saved words between Save and the server's changed event", async () => {
-      // The sidebar's minute clock never runs here.
-      vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
-      stubJsx();
-      const server = createServerSettings(fakeRpc());
-      await server.load();
-      const display = createFileDisplay(server).shown;
-      // The snapshot carries the unsaved words too, so while editing both places agree; only
-      // after Save, before the changed event, do the snapshot's words fall back to the old ones.
-      const snapshot = (): QuotaSnapshot =>
-        server.dirty() ? { ...SNAPSHOT, words: display().words } : SNAPSHOT;
-      const host = {
-        theme: () => THEME,
-        display,
-        quota: { watch: () => () => {}, snapshot } as unknown as QuotaClient,
-        editing: {
-          marked: () => undefined,
-          panelOpen: () => undefined,
-          sidebarShown: () => () => {},
-          sidebarOnScreen: () => true,
-          tabOpen: () => false,
-        },
-      };
-      const sidebar = () =>
-        textLines(SidebarPanel({ host, sessionID: "ses_1", open: () => true, setOpen: () => {} }))
-          .map((line) => line.replace(/\s+/gu, " ").trim())
-          .join(" | ");
-      const LEFT = "▼ Quota left | Copilot | 7d ████████████████░░░░ 80%";
-      const USED = "▼ Quota used | Copilot | 7d ████░░░░░░░░░░░░░░░░ 20%";
-
-      expect(sidebar()).toBe(LEFT);
-      server.set("words.percent", "used");
-      expect(sidebar()).toBe(USED);
-      await server.save();
-      // The draft is gone and no changed event came yet: the saved words show, not the old ones.
-      expect(server.dirty()).toBe(false);
-      expect(sidebar()).toBe(USED);
-    });
   });
 });

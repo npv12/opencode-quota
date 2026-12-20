@@ -3,7 +3,7 @@
  * fake HTTP replies.
  */
 
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import { describeError } from "../src/core/errors.js";
 import { zaiProvider, zhipuProvider } from "../src/providers/glm-coding-plan.js";
@@ -230,19 +230,16 @@ describe.each(VENDORS)("$label coding plan", (vendor) => {
       ]),
       "Cannot convert object to primitive value",
     ],
-  ])(
-    "turns a Team Plan seat's %s into a per-account error without throwing",
-    async (_name, team, messagePart) => {
-      process.env[vendor.keyEnv] = "secret-key";
-      teamHttp(customerInfo(TEAM_PROJECT), team);
+  ])("turns a Team Plan seat's %s into a per-account error without throwing", async (_name, team, messagePart) => {
+    process.env[vendor.keyEnv] = "secret-key";
+    teamHttp(customerInfo(TEAM_PROJECT), team);
 
-      const fetched = await fetchRows(vendor.provider);
+    const fetched = await fetchRows(vendor.provider);
 
-      expect(fetched.rows).toEqual([]);
-      expect(fetched.error).toBeDefined();
-      expect(errorLines(fetched.debug)[0]).toContain(messagePart);
-    },
-  );
+    expect(fetched.rows).toEqual([]);
+    expect(fetched.error).toBeDefined();
+    expect(errorLines(fetched.debug)[0]).toContain(messagePart);
+  });
 
   it("skips Team projects with missing or invalid IDs and falls back to the next valid seat", async () => {
     process.env[vendor.keyEnv] = "secret-key";
@@ -478,52 +475,46 @@ describe("GLM reply envelopes", () => {
   it.each([
     [401, "凭证无效", "login_expired", "Sign in again"],
     [429, "请求过于频繁", "rate_limited", "Rate limited"],
-  ] as const)(
-    "renders Z.ai envelope code %i independently of its message",
-    async (status, msg, code, words) => {
-      process.env.ZAI_API_KEY = "secret-key";
-      fakeHttp(() => ({ success: false, code: status, msg }));
-      const { error } = await fetchRows(zaiProvider);
-      expect(error).toMatchObject({ code, status, detail: msg });
-      expect(error && describeError(error, "Z.ai", Date.now())).toBe(words);
-    },
-  );
+  ] as const)("renders Z.ai envelope code %i independently of its message", async (status, msg, code, words) => {
+    process.env.ZAI_API_KEY = "secret-key";
+    fakeHttp(() => ({ success: false, code: status, msg }));
+    const { error } = await fetchRows(zaiProvider);
+    expect(error).toMatchObject({ code, status, detail: msg });
+    expect(error && describeError(error, "Z.ai", Date.now())).toBe(words);
+  });
 
   it.each([
     [401, "凭证无效", "login_expired", "Sign in again"],
     [429, "请求过于频繁", "rate_limited", "Rate limited"],
     [500, "团队配额服务异常", "provider_error", "Provider error 500"],
-  ] as const)(
-    "renders Z.ai Team Plan envelope code %i independently of its message",
-    async (status, msg, code, words) => {
-      process.env.ZAI_API_KEY = "secret-key";
-      const zaiUrl = "https://api.z.ai/api/monitor/usage/quota/limit";
-      const customerUrl = "https://api.z.ai/api/biz/customer/getCustomerInfo";
-      fakeHttp((url) =>
-        url === customerUrl
-          ? {
-              code: 200,
-              success: true,
-              data: {
-                organizations: [
-                  {
-                    organizationId: "org-team",
-                    projects: [{ projectId: "proj-team", projectType: 2 }],
-                  },
-                ],
-              },
-            }
-          : url === `${zaiUrl}?type=2`
-            ? { success: false, code: status, msg }
-            : { code: 500, msg: "当前用户不存在coding plan", success: false },
-      );
+  ] as const)("renders Z.ai Team Plan envelope code %i independently of its message", async (status, msg, code, words) => {
+    process.env.ZAI_API_KEY = "secret-key";
+    const zaiUrl = "https://api.z.ai/api/monitor/usage/quota/limit";
+    const customerUrl = "https://api.z.ai/api/biz/customer/getCustomerInfo";
+    fakeHttp((url) =>
+      url === customerUrl
+        ? {
+            code: 200,
+            success: true,
+            data: {
+              organizations: [
+                {
+                  organizationId: "org-team",
+                  projects: [{ projectId: "proj-team", projectType: 2 }],
+                },
+              ],
+            },
+          }
+        : url === `${zaiUrl}?type=2`
+          ? { success: false, code: status, msg }
+          : { code: 500, msg: "当前用户不存在coding plan", success: false },
+    );
 
-      const { rows, error } = await fetchRows(zaiProvider);
-      expect(rows).toEqual([]);
-      expect(error).toMatchObject({ code, status, detail: msg });
-      expect(error && describeError(error, "Z.ai", Date.now())).toBe(words);
-    },
-  );
+    const { rows, error } = await fetchRows(zaiProvider);
+    expect(rows).toEqual([]);
+    expect(error).toMatchObject({ code, status, detail: msg });
+    expect(error && describeError(error, "Z.ai", Date.now())).toBe(words);
+  });
 
   it("redacts echoed organizationId, projectId, and apiKey in Z.ai Team Plan 200 error envelopes", async () => {
     process.env.ZAI_API_KEY = "secret-team-key";

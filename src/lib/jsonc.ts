@@ -7,8 +7,8 @@ export {
   getNodeValue,
   modify,
   type Node,
-  parse,
   type ParseError,
+  parse,
   parseTree,
   printParseErrorCode,
 } from "jsonc-parser";

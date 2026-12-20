@@ -6,8 +6,8 @@ import type { DebugDetail } from "../core/types.js";
 import { type CodexCliAuth, readCodexCliAuth } from "../lib/codex-cli-auth.js";
 import type { QuotaProvider, QuotaProviderContext } from "../lib/entries.js";
 import {
-  type OpenAILogin,
   isTokenSharingLogin,
+  type OpenAILogin,
   type OpenAIResult,
   openaiLoginsIdentity,
   queryOpenAIQuota,
@@ -22,8 +22,8 @@ import {
   type AccountResult,
   FIVE_HOUR,
   failedAccount,
-  fetchError,
   fetchEachLogin,
+  fetchError,
   MONTHLY,
   type ProviderFetchResult,
   type ProviderRow,

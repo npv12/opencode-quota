@@ -1,20 +1,15 @@
 /** @jsxImportSource @opentui/solid */
 /**
- * The quota window. `/quota`, `/quota_usage`, `/quota_status` and `/quota_settings` open it
- * above the message box of a session, where it covers the chat
- * with the same size on every tab. Customize and Providers edit the settings. The optional
- * keyboard lists expose all fields, including ones hidden by the current layout. The tab bar is
+ * The quota window. `/quota` opens it above the message box of a session, where it covers the
+ * chat with the same size on every tab: Usage and Limits. The tab bar is
  * one line: the window's title and the plugin's version, the tabs, and "esc" at its right end to
- * close the window. When its tabs don't fit, it drops the "Settings" label, then shows the tabs
- * around the current one between ‹ and ›. Usage keeps its range list and Layout its page list
- * left of the scrolling tab body (`rail.tsx`); a Settings tab's switch and warning sit above
- * that body. The bottom line lists the tab's keys (Usage's as key and label pairs); the Settings
+ * close the window. When its tabs don't fit, it shows the tabs around the current one between ‹ and ›.
+ * Usage keeps its range list left of the scrolling tab body (`rail.tsx`). The bottom line lists the tab's keys (Usage's as key and label pairs); the Settings
  * tabs have Save and Discard above it. While the window is focused (it is after opening; click
  * it to give it the keyboard again) its keys work: ↑↓ select or scroll,
  * space/enter use a line, ←/→ change it, c on Limits copies its limits as text, tab switches
  * tabs, esc closes (the line rules are `option-line.ts`'s). Closing gives the keyboard back to
- * whatever had it before. Plugin shows the maintainer notices, the switches for other tools and
- * the status report (`plugin-tab.tsx`).
+ * whatever had it before.
  */
 import type { Plugin } from "@opencode/plugin/tui";
 import type { BoxRenderable, Renderable, RGBA, ScrollBoxRenderable } from "@opentui/core";
@@ -25,25 +20,17 @@ import { quotaLimitsText } from "../../lib/quota-report-message.js";
 import { getPackageVersion } from "../../lib/version.js";
 import { columnsOf } from "../../view/columns.js";
 import type { ClientHost } from "../client.js";
-import type { SettingsTab } from "../display.js";
 import { KEY_LAYERS } from "../key-layers.js";
 import type { SurfaceHost } from "../sidebar.js";
 import type { Theme } from "../theme.js";
-import { type CopyWithToast, createPluginTab } from "./plugin-tab.js";
-import {
-  scrollToSetting,
-  isSettingsTab,
-  pagesRoom,
-  SETTINGS_GROUPS,
-  type SettingsEditor,
-} from "./settings.js";
+import type { SettingsEditor } from "./settings.js";
 import { Choice, createUsageTab, USAGE_RAIL_WIDTH, type UsageChoice } from "./usage.js";
 import { LimitsView } from "./views.js";
 
 /** Columns inside the window until it knows its real width. */
 const DEFAULT_WIDTH = 120;
 
-export type WindowTab = "limits" | "usage" | "system" | SettingsTab;
+export type WindowTab = "limits" | "usage";
 
 /** A tab whose lines the window's own keys use (`option-line.ts` rules). */
 type TabLines = {
@@ -58,18 +45,13 @@ type TabLines = {
 /** A tab of the tab bar and the window tabs it shows: Layout shows one of its pages. */
 type BarTab = { title: string; pages: readonly WindowTab[] };
 
-/** The view tabs; the Settings tabs (`SETTINGS_GROUPS`) follow them under their own label. */
+/** The view tabs. */
 const TABS: ReadonlyArray<BarTab> = [
   { title: "Usage", pages: ["usage"] },
   { title: "Limits", pages: ["limits"] },
-  { title: "Plugin", pages: ["system"] },
 ];
 /** Every tab in the order the tab bar shows them and tab and shift+tab go through them. */
-const BAR_TABS: ReadonlyArray<BarTab> = [...TABS, ...SETTINGS_GROUPS];
-const PRIMARY_TABS = BAR_TABS.filter(
-  (item) =>
-    item.pages.includes("studio") || item.pages.includes("providers") || TABS.includes(item),
-);
+const BAR_TABS: ReadonlyArray<BarTab> = TABS;
 
 const WINDOW_TITLE = "OpenCode Quota";
 const SETTINGS_LABEL = "Settings";
@@ -161,7 +143,7 @@ export function tabStrip(
     room;
   let first = active;
   let last = active;
-  for (let grew = true; grew;) {
+  for (let grew = true; grew; ) {
     grew = false;
     if (last < end && fits(first, last + 1)) {
       last += 1;
@@ -207,10 +189,10 @@ const KEYS = "Quota window";
 
 export type QuotaWindow = {
   /**
-   * Opens the window on a tab, or switches to it; "settings" is the first Settings tab, and Usage
-   * shows the default range. On Home it only says to open a session.
+   * Opens the window on a tab, or switches to it. Usage shows the default range. On Home it
+   * only says to open a session.
    */
-  open(tab: WindowTab | "settings"): void;
+  open(tab: WindowTab): void;
   openUsage(choice: UsageChoice): void;
   /** The `session.composer.top` slot. */
   Slot(props: { sessionID: string }): JSX.Element;
@@ -236,16 +218,13 @@ export function createQuotaWindow(
   let keyboardWanted = false;
   /** The terminal was resized in this turn of the event loop. */
   let resizedThisTurn = false;
-  const [terminalWidth, setTerminalWidth] = createSignal(api.renderer.width);
   const onResize = () => {
-    setTerminalWidth(api.renderer.width);
     resizedThisTurn = true;
     setTimeout(() => {
       resizedThisTurn = false;
     }, 0);
   };
   const usage = createUsageTab(api, () => scroll);
-  const plugin = createPluginTab(api, settings, copyWithToast);
   /** The installed plugin's version from its package.json, like "v5.0.2", after the title. */
   const [version, setVersion] = createSignal("");
   void getPackageVersion().then((found) => {
@@ -274,14 +253,17 @@ export function createQuotaWindow(
     windowBox?.focus();
     const sessionID = routeSessionID(api);
     if (next === "limits") void host.quota.refresh("manual", sessionID);
-    if (next === "system") plugin.show(sessionID);
     if (next === "usage") usage.choose(choice);
     if (next === "usage" && sessionID) usage.show(sessionID);
     scroll?.scrollTo(0);
   }
 
   /** Copies `text` and says in a toast titled `title` whether the terminal let it. */
-  function copyWithToast(...[text, title, messages]: Parameters<CopyWithToast>): void {
+  function copyWithToast(
+    text: string,
+    title: string,
+    messages: { copied: string; failed: string },
+  ): void {
     const copied = api.renderer.copyToClipboardOSC52(text);
     api.ui.toast.show({
       variant: copied ? "success" : "warning",
@@ -311,7 +293,7 @@ export function createQuotaWindow(
   }
 
   /** Opens the window on `next`; on Usage, on `choice` (else the default range). */
-  function open(next: WindowTab | "settings", choice?: UsageChoice): void {
+  function open(next: WindowTab, choice?: UsageChoice): void {
     if (!routeSessionID(api)) {
       api.ui.toast.show({
         variant: "info",
@@ -321,22 +303,14 @@ export function createQuotaWindow(
       return;
     }
     if (tab() === undefined) focusBefore = api.renderer.currentFocusedRenderable;
-    showTab(next === "settings" ? pageOf(BAR_TABS[TABS.length]) : next, choice);
+    showTab(next, choice);
     // The command leaves the message box focused; take the keyboard once it has settled.
     setTimeout(() => windowBox?.focus(), 50);
   }
 
   /** Esc or Close. With unsaved settings the bottom bar asks first. */
   function close(): void {
-    if (settings.searching()) {
-      settings.stopSearch();
-      windowBox?.focus();
-      return;
-    }
-    if (settings.askBeforeClose()) {
-      if (tab() === "studio") scroll?.scrollTo(0);
-      return;
-    }
+    if (settings.askBeforeClose()) return;
     settings.setTab(undefined);
     setTab(undefined);
     keyboardWanted = false;
@@ -344,25 +318,16 @@ export function createQuotaWindow(
     focusBefore = null;
   }
 
-  // Keep direct access to the optional keyboard lists from the report tabs.
-  function visibleTabs() {
-    const current = barTabOf(tab());
-    return current?.pages.includes("studio") || current?.pages.includes("providers")
-      ? PRIMARY_TABS
-      : BAR_TABS;
-  }
   function switchTab(delta: number): void {
-    const current = barTabOf(tab());
-    const tabs = current && PRIMARY_TABS.includes(current) ? PRIMARY_TABS : BAR_TABS;
-    const index = Math.max(0, tabs.indexOf(barTabOf(tab()) ?? BAR_TABS[0]));
-    showTab(pageOf(tabs[(index + delta + tabs.length) % tabs.length]));
+    const index = Math.max(0, BAR_TABS.indexOf(barTabOf(tab()) ?? BAR_TABS[0]));
+    showTab(pageOf(BAR_TABS[(index + delta + BAR_TABS.length) % BAR_TABS.length]));
   }
 
   /**
    * The lines the window's own ↑↓, space, enter and ←/→ use: Plugin's. Usage and the Settings
    * tabs take those keys in their own layer; Limits has no lines.
    */
-  const tabLines = (): TabLines | undefined => (tab() === "system" ? plugin : undefined);
+  const tabLines = (): TabLines | undefined => undefined;
 
   /** ↑↓ select the tab's next line; past the first or last one (or without lines) they scroll. */
   function select(delta: number): void {
@@ -418,13 +383,7 @@ export function createQuotaWindow(
     let ownBox: BoxRenderable | undefined;
     let ownScroll: ScrollBoxRenderable | undefined;
     onCleanup(() => {
-      if (windowBox === ownBox) {
-        windowBox = undefined;
-        // OpenCode can replace the composer in the same turn. Only the last unmount closes it.
-        queueMicrotask(() => {
-          if (!windowBox) settings.restoreSidebar();
-        });
-      }
+      if (windowBox === ownBox) windowBox = undefined;
       if (scroll === ownScroll) scroll = undefined;
     });
 
@@ -433,14 +392,8 @@ export function createQuotaWindow(
       target: () => windowBox,
       priority: KEY_LAYERS.window,
       // While a Settings line takes typed text, the keys go to its input.
-      enabled: () => !settings.typing() && !settings.searching(),
+      enabled: () => !settings.typing(),
       commands: [
-        {
-          bind: "/",
-          title: "Search settings",
-          group: KEYS,
-          run: () => settings.startSearch(tab()),
-        },
         { bind: "up", title: "Previous line", group: KEYS, run: () => select(-1) },
         { bind: "down", title: "Next line", group: KEYS, run: () => select(1) },
         {
@@ -471,22 +424,12 @@ export function createQuotaWindow(
       ],
     }));
 
-    const settingsTab = () => {
-      const shown = tab();
-      return isSettingsTab(shown) ? shown : undefined;
-    };
     const viewHint = () => windowHint(tab(), host.display().layout.evenUse);
-    const hint = () => {
-      if (settings.searching()) return "↑↓ select · enter go to setting · esc close search";
-      const prefix = hasKeyboard() && settings.canSearch(tab()) ? "/ search · " : "";
-      return (
-        prefix +
-        (settings.hint(tab() ?? "", hasKeyboard()) ??
-          (hasKeyboard()
-            ? viewHint()
-            : "The keyboard is somewhere else (the message box, a dialog). Click this box to use ↑↓ space tab esc here."))
-      );
-    };
+    const hint = () =>
+      settings.hint(tab() ?? "", hasKeyboard()) ??
+      (hasKeyboard()
+        ? viewHint()
+        : "The keyboard is somewhere else (the message box, a dialog). Click this box to use ↑↓ space tab esc here.");
     /**
      * Usage's own key hints while the tab or one of its dates has the keyboard, unless the
      * bottom bar asks about unsaved settings.
@@ -520,9 +463,9 @@ export function createQuotaWindow(
     const bodyWidth = () => width() - 2;
     const strip = () =>
       tabStrip(
-        visibleTabs().map((item) => item.title),
+        BAR_TABS.map((item) => item.title),
         TABS.length,
-        Math.max(0, visibleTabs().indexOf(barTabOf(tab()) ?? BAR_TABS[0])),
+        Math.max(0, BAR_TABS.indexOf(barTabOf(tab()) ?? BAR_TABS[0])),
         width() - columnsOf(titleText()) - TAB_GAP - CLOSE_WIDTH,
       );
     const label = (text: string) => (
@@ -545,7 +488,7 @@ export function createQuotaWindow(
       const { first, last, settingsLabel } = strip();
       const items: JSX.Element[] = [];
       for (let index = first; index <= last; index += 1) {
-        const item = visibleTabs()[index];
+        const item = BAR_TABS[index];
         if (index === TABS.length && index > first) {
           items.push(
             settingsLabel ? (
@@ -598,12 +541,6 @@ export function createQuotaWindow(
         }}
         focusable
         height={roomHeight()}
-        // Leave the top-right corner free for an active OpenCode preview toast.
-        maxWidth={
-          settings.tabOpen("toast") && host.previewOpen?.() && terminalWidth() >= 120
-            ? terminalWidth() - 66
-            : undefined
-        }
         border
         borderStyle="rounded"
         borderColor={hasKeyboard() ? theme().text.action.primary.selected : theme().border.base}
@@ -611,7 +548,7 @@ export function createQuotaWindow(
         paddingRight={1}
         onMouseDown={() => {
           settings.pressed();
-          if (!settings.typing() && !settings.searching()) windowBox?.focus();
+          if (!settings.typing()) windowBox?.focus();
         }}
         onSizeChange={function (this: BoxRenderable) {
           // Inside the border and the padding.
@@ -627,112 +564,48 @@ export function createQuotaWindow(
             </text>
             <Show when={strip().first > 0}>{arrow("‹", -1)}</Show>
             {stripItems()}
-            <Show when={strip().last < visibleTabs().length - 1}>{arrow("›", 1)}</Show>
+            <Show when={strip().last < BAR_TABS.length - 1}>{arrow("›", 1)}</Show>
           </box>
           <text fg={theme().text.muted} selectable={false} onMouseUp={settings.click(close)}>
             esc
           </text>
         </box>
-        <Show when={!settings.searching()}>
-          <box
-            flexDirection="row"
-            // Basis 0: the tab body gets the room left over and scrolls; it never squeezes the rest.
-            flexGrow={1}
-            flexBasis={0}
-            minHeight={0}
-            marginTop={1}
-          >
-            <Show when={tab() === "usage"}>
-              <usage.Rail />
-            </Show>
-            <Show when={settingsTab()}>
-              {(shown: () => SettingsTab) => <settings.Pages tab={shown()} showPage={showTab} />}
-            </Show>
-            {/* On a short window a Settings tab's switch and warning end at the bottom line too. */}
-            <box flexDirection="column" flexGrow={1} overflow="hidden">
-              <Show when={settingsTab()}>
-                {(shown: () => SettingsTab) => (
-                  <settings.Header tab={shown()} refocus={() => windowBox?.focus()} />
-                )}
-              </Show>
-              <scrollbox
-                ref={(element: ScrollBoxRenderable) => {
-                  scroll = element;
-                  ownScroll = element;
-                }}
-                flexGrow={1}
-                flexBasis={0}
-                minHeight={0}
-              >
-                <Show when={tab() === "system"}>
-                  <plugin.View width={bodyWidth()} />
-                </Show>
-                <Show when={tab() === "limits"}>
-                  <LimitsView
-                    host={host}
-                    sessionID={props.sessionID}
-                    nowMs={nowMs()}
-                    width={bodyWidth()}
-                  />
-                </Show>
-                <Show when={tab() === "usage"}>
-                  <usage.View width={bodyWidth() - USAGE_RAIL_WIDTH} keyTarget={() => windowBox} />
-                </Show>
-                <Show when={settingsTab()}>
-                  {(shown: () => SettingsTab) => (
-                    <settings.Body
-                      tab={shown()}
-                      showPage={showTab}
-                      close={close}
-                      host={host}
-                      sessionID={props.sessionID}
-                      box={() => windowBox}
-                      scroll={() => scroll}
-                      width={bodyWidth() - pagesRoom(shown())}
-                      nowMs={nowMs()}
-                    />
-                  )}
-                </Show>
-              </scrollbox>
-            </box>
-          </box>
-        </Show>
-        <Show when={settings.searching()}>
-          {(_active: () => boolean) => (
-            <settings.Search
-              snapshot={host.quota.snapshot(props.sessionID)}
-              nowMs={nowMs()}
-              switches={plugin.switches()}
-              refocus={() => {
-                windowBox?.focus();
-                if (tab() === "system" && plugin.selected()) {
-                  queueMicrotask(() => scrollToSetting(scroll, plugin.selected()));
-                }
+        <box
+          flexDirection="row"
+          // Basis 0: the tab body gets the room left over and scrolls; it never squeezes the rest.
+          flexGrow={1}
+          flexBasis={0}
+          minHeight={0}
+          marginTop={1}
+        >
+          <Show when={tab() === "usage"}>
+            <usage.Rail />
+          </Show>
+          <box flexDirection="column" flexGrow={1} overflow="hidden">
+            <scrollbox
+              ref={(element: ScrollBoxRenderable) => {
+                scroll = element;
+                ownScroll = element;
               }}
-              jump={(target) => {
-                showTab(target.tab);
-                if (target.tab === "system") {
-                  plugin.selectSwitch(target.id);
-                  queueMicrotask(() => scrollToSetting(scroll, target.id));
-                }
-              }}
-            />
-          )}
-        </Show>
-        <box flexDirection="column" marginTop={1} flexShrink={0}>
-          <Show when={!settings.searching()}>
-            <Show when={tab() !== "studio"}>
-              <box flexDirection="row" gap={2}>
-                <settings.Buttons
-                  tab={tab() ?? ""}
+              flexGrow={1}
+              flexBasis={0}
+              minHeight={0}
+            >
+              <Show when={tab() === "limits"}>
+                <LimitsView
                   host={host}
                   sessionID={props.sessionID}
-                  box={() => windowBox}
-                  close={close}
+                  nowMs={nowMs()}
+                  width={bodyWidth()}
                 />
-              </box>
-            </Show>
-          </Show>
+              </Show>
+              <Show when={tab() === "usage"}>
+                <usage.View width={bodyWidth() - USAGE_RAIL_WIDTH} keyTarget={() => windowBox} />
+              </Show>
+            </scrollbox>
+          </box>
+        </box>
+        <box flexDirection="column" marginTop={1} flexShrink={0}>
           <Show
             when={usageHints()}
             fallback={

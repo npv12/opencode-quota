@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 const distDir = fileURLToPath(new URL("../dist/", import.meta.url));
 
@@ -43,7 +43,6 @@ const TUI_FILE = /^(?:tui|view)\//u;
  */
 const TUI_MAY_REACH = [
   "client/quota-client.js",
-  "client/settings-draft.js",
   "core/errors.js",
   "core/pace.js",
   "core/redact.js",
@@ -71,7 +70,6 @@ const TUI_MAY_REACH = [
   "rpc.js",
   "settings/display.js",
   "settings/schema.js",
-  "settings/search.js",
   "settings/shared.js",
   "tui.js",
 ];
@@ -90,11 +88,6 @@ describe("tui dist import graph", () => {
     // No reachable module may query OpenCode's credential table (only the terminal
     // command's reader does).
     expect(filesQueryingCredentials(reached)).toEqual([]);
-  });
-
-  it("keeps the shared settings matcher independent of Node and both UIs", () => {
-    const matcher = readFileSync(resolve(distDir, "settings/search.js"), "utf8");
-    expect(matcher).not.toMatch(/\b(?:import|require)\b|\bexport\b[^;]*?\bfrom\s*["']/u);
   });
 
   // Inside OpenCode, logins come only through the plugin API. The terminal command's

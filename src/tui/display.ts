@@ -19,6 +19,8 @@ import {
   THEME_COLOR_NAMES,
 } from "../settings/schema.js";
 import {
+  type BarShape,
+  barParts,
   DEFAULT_WORDS,
   type DurationStyle,
   formatDuration,
@@ -90,7 +92,6 @@ export function valueAt(settings: unknown, path: string): FieldValue {
  * Providers.
  */
 export type SettingsTab =
-  | "studio"
   | "sidebar"
   | "collapsed"
   | "statusLine"
@@ -149,7 +150,7 @@ const onOff = (off: string, on: string) => (value: FieldValue) => (value ? on : 
 
 /** One switch per place: the Limits tab always shows the pace. */
 function runsOutField(surface: Surface, where: string, options: FieldOptions = {}): Field {
-  const note = "if your pace runs out before reset";
+  const note = "when a limit, used at your pace so far, runs out before its reset";
   return field(`${surface}.runsOut`, "Runs out in …", onOff("off", where), { note, ...options });
 }
 
@@ -207,7 +208,8 @@ const SHOW = {
   scroll: (value) => (value ? `every ${value} s` : "off"),
   afterReply: (value) => (value === "low" ? "only when getting low" : String(value)),
   resetNotice: (value) => RESET_NOTICES[String(value)] ?? "off",
-  bar: (value) => (value === "none" ? "no bars" : String(value)),
+  bar: (value) =>
+    value === "none" ? "no bars" : `${barParts(value as BarShape, 60, 5).join("")} ${value}`,
   barWidth: (value) => (value === "fill" ? "fill the free space" : `${value} columns`),
   indent: (value) => (value === 1 ? "1 space" : `${value} spaces`),
   gap: (value) => (value === 1 ? "1 empty line" : value ? `${value} empty lines` : "nothing"),
@@ -249,7 +251,7 @@ export const FIELDS: readonly Field[] = [
     group: "When it shows",
   }),
   field("statusLine.home", "At the bottom of Home", SHOW.onOff, {
-    note: "even when the message-box line is off",
+    note: "even when the line under the message box is off",
   }),
   field("statusLine.detail", "Show", SHOW.detail, { group: "What it shows" }),
   runsOutField("statusLine", "after the provider"),
@@ -272,7 +274,7 @@ export const FIELDS: readonly Field[] = [
   runsOutField("toast", "after the row"),
   ...COLOR_FIELDS.slice(0, 4),
   field("colors.levelBy", "Bar colors follow", SHOW.levelBy, {
-    note: "pace compares against steady use; falls back to quota left without reset or in first 10%",
+    note: "pace: at or under even use, a little faster, or faster than it refills; the share left without a reset or in a window's first tenth",
   }),
   field("colors.warningBelow", "'Getting low' below", percentLeft, {
     values: THRESHOLDS,
@@ -283,16 +285,13 @@ export const FIELDS: readonly Field[] = [
     choices: lowChoices,
   }),
   ...COLOR_FIELDS.slice(4),
-  field("layout.bar", "Bar shape", SHOW.bar, {
-    group: "Bars",
-    note: "Rounded ends need a Nerd Font or Powerline-patched font. Blocks and shades work in any font.",
-  }),
+  field("layout.bar", "Bar shape", SHOW.bar, { group: "Bars" }),
   field("layout.barWidth", "Bar width", SHOW.barWidth, {
     values: ["fill", 4, 6, 8, 10, 12],
     ...LAYOUT,
   }),
   field("layout.evenUse", "Even-use mark", SHOW.onOff, {
-    note: "┃ marks steady pace, Limits tab included",
+    note: "┃ in each bar where even use would be, the Limits tab's too",
   }),
   field("layout.indent", "Row indent", SHOW.indent, {
     group: "Spacing",
@@ -300,11 +299,11 @@ export const FIELDS: readonly Field[] = [
     ...LAYOUT,
   }),
   field("layout.labelWidth", "Label width", unit("letters"), {
-    note: "max row name length",
+    note: "the most a row name takes",
     values: [6, 8, 10, 12],
     ...LAYOUT,
   }),
-  field("layout.providerGap", "Between providers", SHOW.gap, { values: [0, 1, 2], ...LAYOUT }),
+  field("layout.providerGap", "Between providers", SHOW.gap, { values: [0, 1], ...LAYOUT }),
   field("layout.separator", "Separator", SHOW.separator, {
     group: "Status line",
     values: [" · ", " | ", " / ", "  "],
@@ -313,21 +312,21 @@ export const FIELDS: readonly Field[] = [
     ...ALL_PLACES,
     group: "Words",
     preset: "words",
-    note: "also sets bar direction, even-use marks and title",
+    note: "which way the bars and their marks read, and the title's word",
   }),
   field("words.reset", "Reset times", SHOW.reset, {
     ...ALL_PLACES,
-    note: "Limits tab always shows exact times",
+    note: "the Limits tab always shows exact times",
     preset: "words",
   }),
   field("words.resetDecimals", "Decimals", SHOW.decimals, {
     ...ALL_PLACES,
-    note: "decimal reset style only",
+    note: "for the decimal reset times",
     values: [0, 1, 2],
   }),
   field("words.rowNames", "Row names", SHOW.rowNames, {
     ...ALL_PLACES,
-    note: "custom names stay unchanged; Limits shows full names",
+    note: "a row you renamed keeps your name; the Limits tab shows full names",
     preset: "words",
   }),
   field("words.detail", "Extra rows", SHOW.rows, { ...ALL_PLACES, group: "What shows" }),
@@ -335,26 +334,22 @@ export const FIELDS: readonly Field[] = [
   field("words.sessionTokens", "Session tokens count", SHOW.tokens, ALL_PLACES),
   field("providers.cursor.plan", "Plan", cursorPlan, {
     ...CURSOR,
-    note: "included API budget as %",
+    note: "API use the plan includes; shown as a %",
   }),
   field("providers.cursor.includedApiUsd", "Included API budget", usd("from the plan"), {
     ...CURSOR,
-    note: "blank uses plan budget",
+    note: "a dollar amount to use instead of the plan's",
     placeholder: "a dollar amount",
   }),
   field("providers.cursor.billingCycleStartDay", "Billing day", SHOW.day, {
     ...CURSOR,
-    note: "blank uses calendar month",
+    note: "the day of the month your Cursor bill renews",
     placeholder: "a day 1-28",
   }),
   field("providers.opencode.monthlyLimitUsd", "Monthly budget", usd("from the Console"), {
     provider: "opencode",
-    note: "blank uses Console budget",
+    note: "a dollar amount to use instead",
     placeholder: "a dollar amount",
-  }),
-  field("providers.openai.codexCliSource", "Codex CLI quota", SHOW.onOff, {
-    provider: "openai",
-    note: "uses Codex CLI login for ChatGPT; multiple OpenAI logins require an account match",
   }),
   field("providers.checking.minIntervalMs", "Check for new numbers", SHOW.minutes, {
     group: "Checking",
@@ -364,9 +359,7 @@ export const FIELDS: readonly Field[] = [
   field("providers.checking.requestTimeoutMs", "Slow provider: give up", SHOW.timeout, {
     values: [null, 5_000, 8_000, 12_000, 20_000, 30_000],
   }),
-  field("providers.checking.waitForQuotaReset", "A model hits its limit", SHOW.limitHit, {
-    note: "wait until 1 min after reset, max 5h",
-  }),
+  field("providers.checking.waitForQuotaReset", "A model hits its limit", SHOW.limitHit),
   field(
     "providers.pricing.source",
     "Prices from",
@@ -375,9 +368,6 @@ export const FIELDS: readonly Field[] = [
   ),
   field("providers.pricing.autoRefreshDays", "Download new prices", SHOW.days, {
     values: [1, 7, 30],
-  }),
-  field("providers.pricing.refreshConnectedProviders", "Connected provider prices", SHOW.onOff, {
-    note: "matches locally via models.dev; needs newest or downloaded prices",
   }),
 ];
 

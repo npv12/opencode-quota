@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { QuotaSnapshot } from "../src/core/types.js";
 import { createQuotaClient, ownFolderEvents } from "../src/tui/client.js";
 
@@ -27,7 +27,6 @@ function fakeRpc(own?: { directory: string }) {
   const rpc = {
     snapshot: vi.fn(call),
     refresh: vi.fn(call),
-    notices: vi.fn(async () => ({ homeLine: "" })),
     command: vi.fn(),
     events: {
       on: vi.fn(
@@ -429,7 +428,6 @@ describe("TUI quota client", () => {
     const onFailure = vi.fn();
     let rejectSnapshot: (error: unknown) => void = () => {};
     let rejectRefresh: (error: unknown) => void = () => {};
-    let rejectNotices: (error: unknown) => void = () => {};
     const rpc = {
       snapshot: vi.fn(
         () =>
@@ -443,12 +441,6 @@ describe("TUI quota client", () => {
             rejectRefresh = reject;
           }),
       ),
-      notices: vi.fn(
-        () =>
-          new Promise<{ homeLine: string }>((_resolve, reject) => {
-            rejectNotices = reject;
-          }),
-      ),
       command: vi.fn(),
       events: { on: vi.fn(() => () => {}) },
     };
@@ -460,14 +452,12 @@ describe("TUI quota client", () => {
     const client = createQuotaClient(host, undefined, onFailure);
     const stop = client.start();
     client.watch("ses_1");
-    client.watchHome();
     const pendingRefresh = client.refresh("turn", "ses_1");
 
     stop();
 
     const resetError = new Error("Transport: ECONNRESET: The socket connection was closed");
     rejectSnapshot(resetError);
-    rejectNotices(resetError);
     rejectRefresh(resetError);
     expect(await pendingRefresh).toBeUndefined();
     await settle();
@@ -504,11 +494,6 @@ describe("TUI quota client", () => {
               ? Promise.resolve({ snapshot: snapshot(2, 60) })
               : Promise.reject(new Error("late refresh failure")),
           ),
-          notices: vi.fn(() =>
-            mode === "resolve"
-              ? Promise.resolve({ homeLine: "Late notice" })
-              : Promise.reject(new Error("late notices failure")),
-          ),
           command: vi.fn(),
           events: { on: vi.fn(() => () => {}) },
         };
@@ -520,7 +505,6 @@ describe("TUI quota client", () => {
         const client = createQuotaClient(host, onSnapshot, onFailure);
         const stop = client.start();
         client.watch("ses_1");
-        client.watchHome();
         const pendingRefresh = client.refresh("turn", "ses_1");
         queueMicrotask(stop);
 
@@ -528,7 +512,6 @@ describe("TUI quota client", () => {
         await settle();
 
         expect(client.snapshot("ses_1")).toBeUndefined();
-        expect(client.homeLine()).toBe("");
         expect(onSnapshot).not.toHaveBeenCalled();
         expect(onFailure).not.toHaveBeenCalled();
         expect(warn).not.toHaveBeenCalled();
@@ -547,7 +530,6 @@ describe("TUI quota client", () => {
       const rpc = {
         snapshot: vi.fn<() => Promise<{ snapshot: QuotaSnapshot }>>(),
         refresh: vi.fn<() => Promise<{ snapshot: QuotaSnapshot }>>(),
-        notices: vi.fn<() => Promise<{ homeLine: string }>>(async () => ({ homeLine: "" })),
         command: vi.fn(),
         events: { on: vi.fn(() => () => {}) },
       };
@@ -560,7 +542,7 @@ describe("TUI quota client", () => {
       return { client, host, rpc, onFailure, warn };
     }
 
-    it("recovers from transient rpc.unavailable on load, loadHomeLine, and refresh while keeping single-flight dedupe", async () => {
+    it("recovers from transient rpc.unavailable on load and refresh while keeping single-flight dedupe", async () => {
       vi.useFakeTimers();
       const { client, rpc, onFailure, warn } = retryHarness();
       try {
@@ -568,22 +550,17 @@ describe("TUI quota client", () => {
           .mockRejectedValueOnce(RPC_UNAVAILABLE)
           .mockRejectedValueOnce(RPC_UNAVAILABLE)
           .mockResolvedValueOnce({ snapshot: snapshot(9, 42) });
-        rpc.notices
-          .mockRejectedValueOnce(RPC_UNAVAILABLE)
-          .mockResolvedValueOnce({ homeLine: "Notice ready" });
         rpc.refresh
           .mockRejectedValueOnce(RPC_UNAVAILABLE)
           .mockResolvedValueOnce({ snapshot: snapshot(8, 99) });
 
         const stop = client.start();
         client.watch("ses_1");
-        client.watchHome();
         const refreshed = client.refresh("turn", "ses_2");
 
         // Flush attempt 0 rejections; intermediate retries must not report failures.
         await vi.advanceTimersByTimeAsync(0);
         expect(rpc.snapshot).toHaveBeenCalledTimes(1);
-        expect(rpc.notices).toHaveBeenCalledTimes(1);
         expect(rpc.refresh).toHaveBeenCalledTimes(1);
         expect(onFailure).not.toHaveBeenCalled();
         expect(warn).not.toHaveBeenCalled();
@@ -592,12 +569,10 @@ describe("TUI quota client", () => {
         const unwatchDuplicate = client.watch("ses_1");
         expect(rpc.snapshot).toHaveBeenCalledTimes(1);
 
-        // Retry 1 at +300ms: notices and refresh recover, snapshot fails once more.
+        // Retry 1 at +300ms: refresh recovers, snapshot fails once more.
         await vi.advanceTimersByTimeAsync(300);
         expect(rpc.snapshot).toHaveBeenCalledTimes(2);
-        expect(rpc.notices).toHaveBeenCalledTimes(2);
         expect(rpc.refresh).toHaveBeenCalledTimes(2);
-        expect(client.homeLine()).toBe("Notice ready");
         expect((await refreshed)?.revision).toBe(8);
         expect(onFailure).not.toHaveBeenCalled();
         expect(warn).not.toHaveBeenCalled();
@@ -712,17 +687,14 @@ describe("TUI quota client", () => {
       const { client, rpc, onFailure, warn } = retryHarness();
       try {
         rpc.snapshot.mockRejectedValue(RPC_UNAVAILABLE);
-        rpc.notices.mockRejectedValue(RPC_UNAVAILABLE);
         rpc.refresh.mockRejectedValue(RPC_UNAVAILABLE);
 
         const stop = client.start();
         client.watch("ses_1");
-        client.watchHome();
         const pendingRefresh = client.refresh("manual", "ses_1");
 
         await vi.advanceTimersByTimeAsync(0);
         expect(rpc.snapshot).toHaveBeenCalledTimes(1);
-        expect(rpc.notices).toHaveBeenCalledTimes(1);
         expect(rpc.refresh).toHaveBeenCalledTimes(1);
         expect(vi.getTimerCount()).toBeGreaterThan(1);
 
@@ -732,7 +704,6 @@ describe("TUI quota client", () => {
 
         await vi.advanceTimersByTimeAsync(10_000);
         expect(rpc.snapshot).toHaveBeenCalledTimes(1);
-        expect(rpc.notices).toHaveBeenCalledTimes(1);
         expect(rpc.refresh).toHaveBeenCalledTimes(1);
         expect(onFailure).not.toHaveBeenCalled();
         expect(warn).not.toHaveBeenCalled();

@@ -12,10 +12,10 @@ import {
 } from "./cursor-pricing.js";
 import {
   activePriceList,
+  type ConnectedUsagePrices,
   type CostBuckets,
   hasModel,
   hasProvider,
-  type ConnectedUsagePrices,
   listProvidersForModelId,
   lookupBaselineCost,
 } from "./modelsdev-pricing.js";

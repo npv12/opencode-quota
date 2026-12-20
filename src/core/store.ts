@@ -38,9 +38,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import { sanitizeSingleLineDisplaySnippet } from "../lib/display-sanitize.js";
 import {
-  externalProviderAt,
-  type ExternalRead,
   type ExternalProvider,
+  type ExternalRead,
+  externalProviderAt,
 } from "../lib/external-sources.js";
 import { LockBusyError, LockUnavailableError, withFileLock } from "../lib/file-lock.js";
 import { withOpenCodeConfigReadScope } from "../lib/opencode-config-files.js";

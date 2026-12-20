@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 import { readMarkdownSection } from "./helpers/markdown-document.js";
 
 function read(path: string): string {
@@ -7,20 +7,16 @@ function read(path: string): string {
 }
 
 function headingIndex(document: string, heading: string): number {
-  const index = document.split("\n").findIndex((line) => line === `## ${heading}`);
+  const index = document.split("\n").indexOf(`## ${heading}`);
   expect(index).toBeGreaterThanOrEqual(0);
   return index;
 }
 
 /** Every place v6 shows quota; PRs report each one the change can reach. */
 const V6_SURFACES = [
-  "TUI sidebar (open and collapsed)",
-  "status line below the message input",
-  "toasts",
-  "`/quota` window tabs (Usage, Limits, Plugin, and the Settings tabs)",
-  "Web and Desktop text commands",
-  "CLI `show`/`status`",
-  "export, telemetry, or agent tools",
+  "TUI sidebar",
+  "`/quota` window tabs (Usage, Limits, and the Settings tabs)",
+  "CLI `show`",
 ];
 /** v5 surfaces that v6 no longer has. */
 const V5_SURFACES = [
@@ -42,17 +38,14 @@ describe("contribution guidance", () => {
     expect(headings).toEqual([
       "## What users see change",
       "## Linked issue",
-      "## Before and after screenshots or surface output",
-      "## Verification",
+      "## Before and after screenshots",
+      "## Checklist",
     ]);
     expect(prTemplate).toContain("`Nothing visible`");
-    expect(prTemplate).toContain("Fixes #<number> or Refs #<number>");
-    expect(prTemplate).toContain("slkiser/opencode-quota");
-    expect(prTemplate).toContain("For docs only");
-    expect(prTemplate).toContain("Not applicable");
+    expect(prTemplate).toContain("`Fixes #...` (required if this changes a default or the UI)");
     expect(prTemplate).toContain("same config, model, theme and window size");
     expect(prTemplate).toContain(
-      "(https://github.com/slkiser/opencode-quota/blob/main/.github/CONTRIBUTING.md#before-and-after-screenshots-required)",
+      "(https://github.com/npv12/opencode-quota/blob/main/.github/CONTRIBUTING.md#before-and-after-screenshots-required)",
     );
     expect(prTemplate.split("\n").length).toBeLessThan(25);
     expect(headingIndex(contributing, "Before-and-after screenshots (required)")).toBeLessThan(
@@ -64,16 +57,16 @@ describe("contribution guidance", () => {
     const section = readMarkdownSection(contributing, /^If an AI writes your issue or PR$/);
     expect(section.trim().split("\n").length).toBeLessThan(10);
     for (const rule of [
-      /user.*(?:sees|screen)/i,
-      /title.*problem.*(?:not|avoid).*fix/i,
-      /(?:under|fewer than) 15 lines/i,
-      /(?:no|avoid).*function.*file.*commit.*unless asked/i,
-      /issue form/i,
-      /released OpenCode/i,
-      /non-docs PR.*linked issue/i,
-      /actual `pnpm verify` result/i,
-    ])
-      expect(section).toMatch(rule);
+      "what a user sees on screen",
+      "title the problem, not the fix",
+      "under 15 lines",
+      "Name no function, file or commit unless asked",
+      "issue form",
+      "released OpenCode version",
+      "needs a linked issue first",
+    ]) {
+      expect(section).toContain(rule);
+    }
   });
 
   it("requires matching screenshots, surface reports, redaction, and justified Not applicable", () => {
@@ -81,33 +74,19 @@ describe("contribution guidance", () => {
       contributing,
       /^Before-and-after screenshots \(required\)$/,
     );
-    expect(contributingEvidence).toMatch(/(?:must|required).*before-and-after screenshots/i);
-    expect(contributingEvidence).toMatch(/same config.*model.*theme.*window size/i);
+    expect(contributingEvidence).toContain("must include before-and-after screenshots");
+    expect(contributingEvidence).toContain("same config, model, theme, and window size");
     for (const surface of V6_SURFACES) expect(contributingEvidence).toContain(surface);
-    expect(contributingEvidence).toMatch(/didn't test|untested|not tested/i);
-    expect(contributingEvidence).toMatch(
-      /credentials.*account identifiers.*private paths.*(?:hidden|redacted)/i,
+    expect(contributingEvidence).toContain("Say which ones you didn't test");
+    expect(contributingEvidence).toContain(
+      "credentials, account identifiers, and private paths hidden",
     );
-    expect(contributingEvidence).toMatch(/`Not applicable`.*why/i);
-    expect(contributingEvidence).toMatch(/tests (?:don't|do not|cannot) replace screenshots/i);
-    expect(readMarkdownSection(contributing, /^PR checklist$/)).toMatch(
-      /before-and-after screenshots.*surface results.*`Not applicable`/i,
-    );
-  });
+    expect(contributingEvidence).toContain("`Not applicable`");
+    expect(contributingEvidence).toContain("Tests don't replace screenshots");
 
-  it("documents automatic categorization, both deadlines and local issue eligibility", () => {
-    const issues = readMarkdownSection(contributing, /^Issues first$/);
-    expect(issues).toMatch(
-      /CLI or an agent.*exact `###`.*every required field.*category automatically/,
+    expect(readMarkdownSection(contributing, /^PR checklist$/)).toContain(
+      "Before-and-after screenshots and surface results, or `Not applicable`",
     );
-    expect(issues).toMatch(/without a category.*needs info.*1 day.*Edit the description/);
-    expect(issues).toMatch(/categorized issues and non-draft PRs.*14 days.*7 more days.*21 days/);
-    expect(issues).toContain("blocked: upstream");
-    const linking = readMarkdownSection(contributing, /^Linking a PR$/);
-    expect(linking).toMatch(/non-docs PR.*slkiser\/opencode-quota.*without.*needs info/);
-    expect(linking).toMatch(/Markdown.*docs\/.*explain the change/);
-    expect(linking).toContain("Draft PRs skip intake and CI");
-    expect(linking).toContain("`passed`, `failed` or `not run`");
   });
 
   it("names no v5 surface", () => {
@@ -117,15 +96,14 @@ describe("contribution guidance", () => {
     }
   });
 
-  it("uses canonical pnpm verify and keeps the released-OpenCode requirement", () => {
-    expect(prTemplate).toMatch(/^- OpenCode version tested:$/m);
-    expect(prTemplate).toMatch(/^- pnpm verify:$/m);
-    expect(prTemplate).toContain("passed, failed or not run");
-    expect(prTemplate).not.toContain("[ ]");
-    expect(prTemplate).not.toContain("I ran `pnpm run typecheck`");
-    expect(prTemplate).not.toContain("I ran `pnpm run build`");
-    expect(prTemplate).not.toContain("I ran `pnpm test`");
-    expect(contributing).toContain("`pnpm verify` result reported honestly");
+  it("uses canonical Bun checks and keeps the released-OpenCode requirement", () => {
+    expect(prTemplate).toContain(
+      "I ran `bun run check`, `bun run typecheck`, `bun run build` and `bun run test`",
+    );
+    expect(prTemplate).not.toContain("pnpm");
+    expect(contributing).toContain(
+      "`bun run check`, `bun run typecheck`, `bun run build` and `bun run test`",
+    );
     expect(contributing).toContain("Tested on the current released OpenCode");
     expect(contributing).toContain("smallest safe fix");
   });
